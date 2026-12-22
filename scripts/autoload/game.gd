@@ -15,7 +15,7 @@ const ATTRS := {
 	"end": ["Endurance", "+4 stamina, +2 armor"],
 	"flm": ["Flame", "+2.2% skill and fire damage"],
 }
-const SETTINGS := {"sens": 1.0, "music": 0.6, "fx": 0.9, "quality": 1, "shake": 1.0, "invert": false, "autocam": true, "vibrate": true, "autosalvage": -1, "fps": false}
+const SETTINGS := {"sens": 1.0, "music": 0.6, "fx": 0.9, "quality": 1, "shake": 1.0, "invert": false, "autocam": true, "vibrate": true, "autosalvage": -1, "fps": false, "ui": 0.0}
 
 var profile := {}
 var stats := {}
@@ -39,8 +39,8 @@ func _ready() -> void:
 	rng.randomize()
 	profile = new_profile()
 	load_game()
-	apply_settings()
 	recompute()
+	apply_settings.call_deferred()      # Controls autoload is ready by then
 
 
 # --- profile ---------------------------------------------------------------
@@ -133,6 +133,8 @@ func apply_settings() -> void:
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	vp.scaling_3d_scale = [0.7, 0.85 if OS.has_feature("mobile") else 1.0, 1.0][q]
+	var ui: float = setting("ui")
+	get_window().content_scale_factor = ui if ui > 0.0 else (1.25 if Controls.touch else 1.0)
 	Engine.max_fps = 60 if OS.has_feature("mobile") else 0
 
 

@@ -67,7 +67,7 @@ var _lunge_t := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1 | 8
+	collision_mask = 1 | 8 | 16
 	floor_snap_length = 0.3
 	var c := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()

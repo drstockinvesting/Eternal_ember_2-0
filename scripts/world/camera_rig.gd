@@ -9,6 +9,7 @@ var lock: Foe
 var dist := 8.2
 var _cur_dist := 8.2
 var _pivot := Vector3.ZERO
+var _lift := 0.0        ## extra downward tilt used to see over walls when cornered
 var _trauma := 0.0
 var _kick := 0.0
 var _idle_look := 0.0
@@ -74,12 +75,19 @@ func _process(dt: float) -> void:
 	if is_instance_valid(lock):
 		target += (lock.global_position - p.global_position).limit_length(6.0) * 0.22
 	_pivot = _pivot.lerp(target, 1.0 - exp(-14.0 * real)) if _pivot.distance_to(target) < 12.0 else target
-	var b := Basis.from_euler(Vector3(pitch, yaw, 0))
 	var want_dist := dist + (1.4 if p.in_combat() else 0.0)
-	var q := PhysicsRayQueryParameters3D.create(_pivot, _pivot + b.z * (want_dist + 0.4), 1)
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty():
-		want_dist = maxf(1.6, _pivot.distance_to(hit.position) - 0.4)
+	# Rooms have no ceiling: when a wall is behind us, tilt up and over it instead of zooming into the hero.
+	var lift := 0.0
+	var best := 0.0
+	for i in 6:
+		var room := _clearance(pitch - i * 0.15, want_dist)
+		if room > best + 0.3:
+			best = room
+			lift = i * 0.15
+		if room >= want_dist * 0.85: break
+	_lift = lerpf(_lift, lift, 1.0 - exp(-7.0 * real))
+	var b := Basis.from_euler(Vector3(maxf(pitch - _lift, -1.35), yaw, 0))
+	want_dist = maxf(2.2, _clearance(pitch - _lift, want_dist))
 	_cur_dist = lerpf(_cur_dist, want_dist, 1.0 - exp(-(22.0 if want_dist < _cur_dist else 4.0) * real))
 	_trauma = maxf(0.0, _trauma - real * 1.9)
 	_kick = lerpf(_kick, 0.0, 1.0 - exp(-9.0 * real))
@@ -88,6 +96,13 @@ func _process(dt: float) -> void:
 	var off := Vector3(sin(t * 61.0), sin(t * 73.0 + 1.7), 0) * s * 0.35
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _pivot + b * (Vector3(0, 0, _cur_dist) + off))
 	cam.fov = 62.0 + _kick + (6.0 if p.ember_t > 0.0 else 0.0)
+
+
+func _clearance(tilt: float, d: float) -> float:
+	var dir := Basis.from_euler(Vector3(maxf(tilt, -1.35), yaw, 0)).z
+	var q := PhysicsRayQueryParameters3D.create(_pivot, _pivot + dir * (d + 0.4), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return d if hit.is_empty() else maxf(0.0, _pivot.distance_to(hit.position) - 0.4)
 
 
 ## Hands-free help: drift behind movement, and turn toward fights happening off-screen.

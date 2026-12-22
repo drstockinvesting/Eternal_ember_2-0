@@ -22,7 +22,7 @@ func want(n: String) -> bool: return only.is_empty() or n in only
 func shot(n: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, n])
-	print("shot ", n)
+	print("shot %s draws %d prims %d foes %d" % [n, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), Game.foes.size()])
 
 
 func wait(t: float) -> void: await get_tree().create_timer(t).timeout
@@ -49,6 +49,7 @@ func room(lv: int, type := "") -> void:
 func run() -> void:
 	var m: Node = Game.main
 	Controls.touch = true
+	Game.apply_settings()
 	if want("title"):
 		await wait(1.6)
 		await shot("title")
@@ -59,7 +60,8 @@ func run() -> void:
 		await wait(1.0)
 		await shot("hub")
 	if want("combat"):
-		room(1)
+		room(int(OS.get_environment("LV")) if OS.has_environment("LV") else 1)
+		Game.profile.tutorial = 2
 		var b := TestBot.new()
 		add_child(b)
 		Game.player.god = true

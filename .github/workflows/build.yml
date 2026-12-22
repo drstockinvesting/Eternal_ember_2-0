@@ -1,0 +1,60 @@
+name: Test and build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  GODOT: 4.7.2-stable
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v$GODOT
+          curl -fsSL -o e.zip ${B}_linux.x86_64.zip && unzip -q e.zip && mv Godot_v* godot && rm e.zip
+          curl -fsSL -o t.zip ${B}_export_templates.tpz && unzip -q t.zip && rm t.zip
+      - name: Install Godot
+        run: |
+          sudo ln -s ~/godot/godot /usr/local/bin/godot
+          mkdir -p ~/.local/share/godot/export_templates
+          ln -s ~/godot/templates ~/.local/share/godot/export_templates/${GODOT/-/.}
+          sudo apt-get update -q && sudo apt-get install -yq apksigner adb
+          bash tools/setup_android_export.sh
+      - run: godot --headless --import
+      - name: Unit tests
+        run: godot --headless res://tests/unit.tscn
+      - name: Mechanics tests
+        run: timeout 300 godot --headless --audio-driver Dummy --fixed-fps 60 res://tests/mechanics.tscn
+      - name: Bot plays 3 floors
+        run: |
+          timeout 600 godot --headless --audio-driver Dummy --fixed-fps 60 res://tests/sim.tscn -- 5 3 0.85 2>&1 | tee sim.log
+          grep -q "done: floor 3" sim.log && ! grep -qE "SCRIPT ERROR|STUCK" sim.log
+      - name: Export
+        run: |
+          mkdir -p build/windows build/linux build/web
+          godot --headless --export-debug Android build/EternalEmber.apk
+          godot --headless --export-release Windows build/windows/EternalEmber.exe
+          godot --headless --export-release macOS build/EternalEmber-macos.zip
+          godot --headless --export-release Linux build/linux/EternalEmber.x86_64
+          test -s build/EternalEmber.apk && test -s build/windows/EternalEmber.exe && test -s build/EternalEmber-macos.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: android-apk, path: build/EternalEmber.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: build/windows }
+      - uses: actions/upload-artifact@v4
+        with: { name: macos, path: build/EternalEmber-macos.zip }
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: build/linux }

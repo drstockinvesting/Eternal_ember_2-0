@@ -64,9 +64,9 @@ const ELITE := {
 
 const THEMES: Array[Dictionary] = [
 	{"name": "The Hollow Crypt", "fog": Color(0.045, 0.055, 0.11), "ambient": Color(0.44, 0.47, 0.6), "sun": Color(0.76, 0.82, 1.0), "torch": Color(1.0, 0.58, 0.22), "banner": "banner_blue", "tint": Color(0.96, 0.96, 1.0)},
-	{"name": "The Cinder Halls", "fog": Color(0.13, 0.045, 0.02), "ambient": Color(0.62, 0.4, 0.32), "sun": Color(1.0, 0.7, 0.48), "torch": Color(1.0, 0.42, 0.12), "banner": "banner_red", "tint": Color(1.0, 0.84, 0.76)},
-	{"name": "The Drowned Vault", "fog": Color(0.02, 0.085, 0.085), "ambient": Color(0.32, 0.56, 0.54), "sun": Color(0.55, 1.0, 0.9), "torch": Color(0.45, 1.0, 0.7), "banner": "banner_green", "tint": Color(0.78, 1.0, 0.95)},
-	{"name": "The Pale Abyss", "fog": Color(0.075, 0.03, 0.12), "ambient": Color(0.5, 0.38, 0.68), "sun": Color(0.82, 0.66, 1.0), "torch": Color(0.8, 0.42, 1.0), "banner": "banner_patternC_white", "tint": Color(0.94, 0.86, 1.0)},
+	{"name": "The Cinder Halls", "fog": Color(0.13, 0.045, 0.02), "ambient": Color(0.6, 0.46, 0.4), "sun": Color(1.0, 0.8, 0.66), "torch": Color(1.0, 0.42, 0.12), "banner": "banner_red", "tint": Color(1.0, 0.84, 0.76)},
+	{"name": "The Drowned Vault", "fog": Color(0.02, 0.085, 0.085), "ambient": Color(0.42, 0.52, 0.53), "sun": Color(0.76, 0.96, 0.94), "torch": Color(0.55, 0.95, 0.72), "banner": "banner_green", "tint": Color(0.92, 1.0, 0.98)},
+	{"name": "The Pale Abyss", "fog": Color(0.075, 0.03, 0.12), "ambient": Color(0.5, 0.45, 0.6), "sun": Color(0.88, 0.8, 1.0), "torch": Color(0.8, 0.42, 1.0), "banner": "banner_patternC_white", "tint": Color(0.94, 0.86, 1.0)},
 ]
 
 

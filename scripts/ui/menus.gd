@@ -162,7 +162,7 @@ func _back() -> void:
 
 
 func _settings() -> void:
-	var v := _center_panel("Settings", 640)
+	var v := _center_panel("Settings", 860)
 	for s: Array in [["Camera sensitivity", "sens", 0.3, 2.5], ["Music", "music", 0.0, 1.0], ["Sound effects", "fx", 0.0, 1.0], ["Screen shake", "shake", 0.0, 1.5]]:
 		var h := HBoxContainer.new()
 		var l := Ui.label(s[0])
@@ -181,7 +181,7 @@ func _settings() -> void:
 		h.add_child(sl)
 		v.add_child(h)
 	var g := GridContainer.new()
-	g.columns = 2
+	g.columns = 3
 	g.add_theme_constant_override("h_separation", 10)
 	g.add_theme_constant_override("v_separation", 8)
 	v.add_child(g)
@@ -191,6 +191,7 @@ func _settings() -> void:
 	_cycle(g, "Camera assist", "autocam", [true, false], ["On", "Off"])
 	_cycle(g, "Invert Y", "invert", [false, true], ["Off", "On"])
 	_cycle(g, "Vibration", "vibrate", [true, false], ["On", "Off"])
+	_cycle(g, "Interface size", "ui", [0.0, 1.0, 1.15, 1.3], ["Auto", "Small", "Medium", "Large"])
 	_cycle(g, "Show FPS", "fps", [false, true], ["Off", "On"])
 	v.add_child(Ui.wrap("Graphics shadows and glow update when you enter the next area.", 16))
 	v.add_child(Ui.button("Back", func() -> void:
@@ -200,7 +201,7 @@ func _settings() -> void:
 
 func _cycle(g: Control, title: String, key: String, vals: Array, names: Array) -> void:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(300, 48)
+	b.custom_minimum_size = Vector2(250, 48)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	var show := func() -> void: b.text = "%s: %s" % [title, names[maxi(0, vals.find(Game.setting(key)))]]
 	show.call()

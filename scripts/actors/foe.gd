@@ -60,7 +60,7 @@ static func create(k: String, lvl: int, elites: Array[String] = [], is_boss := f
 
 func _ready() -> void:
 	collision_layer = 4
-	collision_mask = 1 | 8
+	collision_mask = 1 | 8 | 16
 	var sc: float = data.scale * (1.28 if not elite.is_empty() else 1.0)
 	radius = 0.5 * sc
 	max_hp = data.hp * Foes.hp_scale(level) * (3.4 if not elite.is_empty() else 1.0) * (7.0 if boss else 1.3)

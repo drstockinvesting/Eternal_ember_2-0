@@ -10,7 +10,8 @@ var theme := {}
 var rng := RandomNumberGenerator.new()
 var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
-var body := StaticBody3D.new()
+var body := StaticBody3D.new()               # walls + floor: blocks everything incl. the camera
+var props := StaticBody3D.new()              # furniture: blocks bodies, never the camera
 var _batches := {}                          # chunk -> mesh name -> [Transform3D]
 var _chunks := {}
 var _cull_t := 0.0
@@ -58,7 +59,7 @@ func box(size: Vector3, xf: Transform3D, to: StaticBody3D = null) -> CollisionSh
 	b.size = size
 	c.shape = b
 	c.transform = xf
-	(to if to else body).add_child(c)
+	(to if to else props).add_child(c)
 	return c
 
 
@@ -104,6 +105,8 @@ func setup_environment() -> void:
 func build_tiles(floor_mesh := "floor_tile_large") -> void:
 	add_child(body)
 	body.collision_layer = 1
+	add_child(props)
+	props.collision_layer = 16
 	var lo := Vector2i(9999, 9999)
 	var hi := -lo
 	for t: Vector2i in tiles:
@@ -116,7 +119,7 @@ func build_tiles(floor_mesh := "floor_tile_large") -> void:
 		elif r < 0.17: id = "floor_dirt_large"
 		batch(id, t, Transform3D(Basis(Vector3.UP, rng.randi_range(0, 3) * PI / 2), pos(t)))
 	var size := Vector2(hi - lo + Vector2i.ONE) * T
-	box(Vector3(size.x + 8, 2, size.y + 8), Transform3D(Basis.IDENTITY, Vector3((lo.x + hi.x + 1) * T * 0.5, -1.0, (lo.y + hi.y + 1) * T * 0.5)))
+	box(Vector3(size.x + 8, 2, size.y + 8), Transform3D(Basis.IDENTITY, Vector3((lo.x + hi.x + 1) * T * 0.5, -1.0, (lo.y + hi.y + 1) * T * 0.5)), body)
 	var corners := {}
 	for t: Vector2i in tiles:
 		for d in DungeonGen.DIRS:
@@ -127,7 +130,7 @@ func build_tiles(floor_mesh := "floor_tile_large") -> void:
 			var r := rng.randf()
 			var id := "wall" if r < 0.74 else ("wall_cracked" if r < 0.86 else ("wall_arched" if r < 0.93 else "wall_window_closed"))
 			batch(id, t, Transform3D(Basis(Vector3.UP, yaw), p))
-			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5))
+			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			corners[t + c] = true
 	for c: Vector2i in corners:       # cover convex wall corners
@@ -136,7 +139,7 @@ func build_tiles(floor_mesh := "floor_tile_large") -> void:
 			if tiles.has(c + o): n += 1
 		if n == 3:
 			batch("pillar", c, Transform3D(Basis.IDENTITY, Vector3(c.x * T, 0, c.y * T)))
-			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)))
+			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)), body)
 
 
 static var _tint_cache := {}

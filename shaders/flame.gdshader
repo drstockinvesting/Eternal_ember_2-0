@@ -27,6 +27,6 @@ void fragment() {
 		float w = (0.5 - abs(UV.x - 0.5 + (f - 0.17) * y * 0.8)) * 2.0;
 		a = smoothstep(0.35 + y * 0.6, 0.75 + y * 0.6, w + f) * smoothstep(0.0, 0.08, y);
 	}
-	ALBEDO = mix(color.rgb, vec3(1.0, 0.92, 0.7), clamp(a - y * 0.9, 0.0, 1.0) * (1.0 - barrier * 0.75));
+	ALBEDO = mix(color.rgb, vec3(1.0, 0.78, 0.42), clamp(a - y * 0.9, 0.0, 1.0) * (1.0 - barrier * 0.75));
 	ALPHA = clamp(a, 0.0, 1.0) * color.a * (1.0 - barrier * 0.4);
 }

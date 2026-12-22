@@ -78,6 +78,7 @@ func _input(event: InputEvent) -> void:
 	if was != [touch, pad]:
 		_apply_mouse()
 		_sync_mouse_actions()
+		Game.apply_settings()
 		device_changed.emit()
 	if event is InputEventMouseMotion and gameplay and not touch and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		look += event.relative * 0.0026 * Game.setting("sens")

@@ -4,6 +4,14 @@ extends World
 
 signal floor_cleared
 
+const TIPS: Array[String] = [
+	"Hold LIGHT to chain attacks. Tap HEAVY mid-chain to branch into sweeps, launchers and slams.",
+	"DODGE just before a blow lands to trigger EMBER TIME and slow every foe.",
+	"Raise GUARD at the last instant for a PERFECT GUARD, then LIGHT to riposte. Red flashes cannot be guarded.",
+	"Hold HEAVY to launch a foe, keep holding to follow it up, then juggle with LIGHT.",
+	"SWAP weapons and mix your moves. A higher style rank means better loot.",
+	"When the Ember gauge is full, unleash EMBER for 10 seconds of power."]
+
 var level := 1
 var layout := {}
 var rooms: Array[Dictionary] = []
@@ -209,6 +217,10 @@ func _begin(r: Dictionary) -> void:
 	_seal(r)
 	Sfx.music("music_battle")
 	Sfx.play("ignite", -6.0)
+	var tip: int = Game.profile.tutorial - 1
+	if tip >= 0 and tip < TIPS.size():
+		Game.hud.tip(TIPS[tip])
+		Game.profile.tutorial += 1
 	if r.type == "boss":
 		pass
 	elif r.type == "guardian": Game.hud.banner("FLOOR GUARDIANS", Color(1.0, 0.5, 0.25))
@@ -294,7 +306,7 @@ func _free(p: Vector3) -> bool:
 	s.radius = 0.9
 	q.shape = s
 	q.transform.origin = p + Vector3.UP * 1.3
-	q.collision_mask = 1 | 8
+	q.collision_mask = 1 | 8 | 16
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 

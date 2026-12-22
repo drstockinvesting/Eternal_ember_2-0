@@ -8,6 +8,7 @@ var prompt := ""
 var _nums: Array = []
 var _banner := {}
 var _toasts: Array = []
+var _tip := {}
 var _hurt := 0.0
 var _slow := 0.0
 var _hp_lag := 1.0
@@ -47,6 +48,7 @@ func banner(t: String, c: Color, sub := "", dur := 1.7) -> void:
 	_banner = {"t": t, "c": c, "s": sub, "a": 0.0, "d": dur}
 
 
+func tip(t: String) -> void: _tip = {"t": t, "a": 9.0}
 func hurt_flash() -> void: _hurt = 1.0
 func slow_tint(t: float) -> void: _slow = t
 
@@ -128,6 +130,9 @@ func _process(dt: float) -> void:
 	if not _banner.is_empty():
 		_banner.a += real
 		if _banner.a > _banner.d: _banner = {}
+	if not _tip.is_empty():
+		_tip.a -= real
+		if _tip.a <= 0.0: _tip = {}
 	_hurt = maxf(0.0, _hurt - real * 2.2)
 	_slow = maxf(0.0, _slow - real)
 	_style_pulse = maxf(0.0, _style_pulse - real * 4.0)
@@ -171,6 +176,7 @@ func _draw() -> void:
 	_draw_toasts()
 	if is_instance_valid(boss) and boss.alive: _draw_boss()
 	if not _banner.is_empty(): _draw_banner()
+	if not _tip.is_empty(): _draw_tip()
 	if prompt != "": _draw_prompt()
 	if Controls.touch: _draw_touch(p)
 	else: _draw_slots(p)
@@ -229,11 +235,11 @@ func _draw_status(p: Player) -> void:
 	var ex := x + p.max_flasks() * 24 + 14
 	draw_circle(Vector2(ex + 6, fy + 12), 6.0, Ui.EMBER, true, -1.0, true)
 	_txt(Ui.bold, Vector2(ex + 19, fy + 19), _short(Game.profile.embers), 21, Color(1, 0.82, 0.55))
-	var by := fy + 44.0
+	var bx := x + 270.0
 	for b: Array in p.buffs():
-		_txt(Ui.bold, Vector2(x, by), b[0], 16, b[2])
-		draw_rect(Rect2(x, by + 5, 110 * clampf(b[1], 0, 1), 3), b[2])
-		by += 26.0
+		_txt(Ui.bold, Vector2(bx, fy + 15), b[0], 16, b[2])
+		draw_rect(Rect2(bx, fy + 20, 110 * clampf(b[1], 0, 1), 3), b[2])
+		bx += 130.0
 
 
 func _short(n: int) -> String:
@@ -250,6 +256,17 @@ func _draw_style(p: Player) -> void:
 	var y := _m.y + 208.0
 	const C: Array[Color] = [Color.GRAY, Color("9fb0b8"), Color("7fc7a0"), Color("6aa9ff"), Color("c07bff"), Color("ffcf4a"), Color("ff9a2e"), Color("ff4d2e")]
 	const W: Array[String] = ["", "DIM", "CRACKLING", "BLAZING", "ASHEN FURY", "SEARING", "SOULFIRE", "ETERNAL EMBER"]
+	if Controls.touch:      # right thumb owns the right side, so rank sits under the health bar
+		x = maxf(_m.x, 14.0) + 10.0
+		y = _m.y + 172.0
+		var w := 0.0
+		if r > 0:
+			w = Ui.title_font.get_string_size(Player.RANKS[r], 0, -1, 58).x + 14
+			_txt(Ui.title_font, Vector2(x, y), Player.RANKS[r], int(58 * (1.0 + _style_pulse * 0.5)), C[r])
+			_txt(Ui.bold, Vector2(x + w, y), W[r], 16, C[r])
+			_bar(Rect2(x, y + 10, 150, 4), (p.style - Player.RANK_AT[r]) / ((Player.RANK_AT[r + 1] if r < 7 else 900.0) - Player.RANK_AT[r]), C[r])
+		if p.combo > 1: _txt(Ui.bold, Vector2(x + w, y - 20), "%d HITS" % p.combo, 23, Color(1, 0.95, 0.85))
+		return
 	if r > 0:
 		_txt(Ui.title_font, Vector2(x, y), Player.RANKS[r], int(62 * (1.0 + _style_pulse * 0.5)), C[r], HORIZONTAL_ALIGNMENT_RIGHT)
 		_txt(Ui.bold, Vector2(x, y + 22), W[r], 17, C[r], HORIZONTAL_ALIGNMENT_RIGHT)
@@ -295,7 +312,7 @@ func _draw_map(p: Player, d: Dungeon) -> void:
 
 
 func _draw_toasts() -> void:
-	var y := size.y * 0.42
+	var y := maxf(size.y * 0.42, 230.0)
 	var x := maxf(_m.x, 14.0) + 10.0
 	for t: Dictionary in _toasts:
 		var a := minf(1.0, t.life)
@@ -324,6 +341,15 @@ func _draw_banner() -> void:
 	draw_polygon(PackedVector2Array([c + Vector2(0, -44), c + Vector2(w, -44), c + Vector2(w, 16), c + Vector2(0, 16)]), PackedColorArray([Color(0, 0, 0, 0.5 * a), Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.5 * a)]))
 	_txt(Ui.title_font, c, _banner.t, int(42 + 10 * maxf(0.0, 1.0 - _banner.a * 8.0)), Color(_banner.c, a), HORIZONTAL_ALIGNMENT_CENTER)
 	if _banner.s != "": _txt(Ui.body, c + Vector2(0, 32), _banner.s, 21, Color(0.92, 0.87, 0.8, a), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_tip() -> void:
+	var w := minf(520.0, size.x * 0.38)
+	var h := Ui.body.get_multiline_string_size(_tip.t, HORIZONTAL_ALIGNMENT_CENTER, w, 20).y
+	var a: float = clampf(_tip.a * 2.0, 0, 1)
+	var r := Rect2(size.x * 0.44 - w * 0.5, size.y * (0.75 if Controls.touch else 0.8) - h * 0.5, w, h).grow(12)
+	draw_style_box(Ui.sb(Color(0.05, 0.035, 0.05, 0.8 * a), Color(Ui.LINE, a), 1, 8), r)
+	draw_multiline_string(Ui.body, r.position + Vector2(12, 12 + Ui.body.get_ascent(20)), _tip.t, HORIZONTAL_ALIGNMENT_CENTER, w, 20, -1, Color(0.97, 0.9, 0.78, a))
 
 
 func _prompt_rect() -> Rect2:

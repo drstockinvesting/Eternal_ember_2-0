@@ -1,0 +1,71 @@
+# Eternal Ember
+
+A third-person action RPG built in **Godot 4.7**. Diablo's loot, Devil May Cry's combat, Souls' stakes.
+Android first; the same project exports to iOS, macOS, Windows, Linux and web.
+
+**Status: 0.1, a playable vertical slice.** The systems are complete end to end. Content (floors, bosses, art variety) is what grows next.
+
+## The loop
+
+Rest at the Hearth, descend, fight through sealed rooms, clear the guardians or boss, take the portal down or bank your Embers at home.
+Die and your Embers stay where you fell. Die again before reclaiming them and they are gone.
+
+- **Combat:** 3 weapon classes with their own combo trees, heavy branches, launchers, air juggles, plunges, stingers, mid-combo weapon swaps, jump and dodge cancels.
+- **Defence:** dodge (last-moment = *Ember Time* slow motion), guard (last-moment = *Perfect Guard* and riposte). Red flashes cannot be guarded.
+- **Style rank D to SSS:** rewards variety; higher ranks raise Embers and loot quality.
+- **Enemies:** 5 mob types, 5 elite modifiers, 3 two-phase bosses (every third floor). Attack tokens keep crowds fair.
+- **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers, 4 sets with 2 and 4-piece bonuses. Chest armor changes your character's body.
+- **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
+- **Floors:** endless, procedurally generated, 4 themes.
+
+## Controls
+
+| | Touch | Keyboard / mouse | Gamepad |
+|---|---|---|---|
+| Move / look | left stick / drag right side | WASD / mouse | sticks |
+| Light, Heavy | sword buttons | LMB or J, RMB or K | X, Y |
+| Dodge, Jump | arrows | Shift, Space | B, A |
+| Guard | shield | Ctrl or L | LB |
+| Swap, Lock-on | side buttons | Q, Tab | RB, R3 |
+| Skills | blue buttons | 1, 2 | LT, RT |
+| Ember, Flask | flame, bottle | R, F | L3, D-pad up |
+| Interact, Bag, Pause | tap prompt, bag, pause | E, I, Esc | D-pad down, Back, Start |
+
+Heavy: tap = heavy, **hold** = launcher, toward a distant foe = stinger, in the air = plunge.
+
+## Running and testing
+
+Open the folder in Godot 4.7.2 and press Play, or:
+
+```bash
+godot --headless --import                                                   # first run only
+godot --headless res://tests/unit.tscn                                      # logic tests
+XDG_DATA_HOME=/tmp/ember godot --headless --fixed-fps 60 res://tests/mechanics.tscn   # combat, death and save checks
+godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 6 0.7             # bot plays: seed, floors, skill
+godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
+```
+
+The simulation is the balance tool. It prints clear times, damage taken and deaths per floor. Re-run it after changing numbers.
+
+## Exporting
+
+Presets are in `export_presets.cfg`; install the matching export templates first.
+
+- **Android:** `tools/setup_android_export.sh` then `godot --headless --export-debug Android build/EternalEmber.apk`. This is debug-signed for sideloading. The Play Store needs your own release key and an AAB (Gradle) build.
+- **iOS:** needs a Mac with Xcode and an Apple Developer team ID in the preset.
+- **macOS / Windows / Linux / Web:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `loot.gd` items, `skills.gd` |
+| `scripts/actors/` | Player, enemies, shared character model, projectiles |
+| `scripts/world/` | Floor generator, encounters, hub, camera, effects |
+| `scripts/ui/` | HUD with touch controls, menus |
+| `scripts/autoload/` | Game state and saves, input, audio |
+| `tools/` | Asset pipeline, audio synthesis, icon, strike-frame measurement |
+
+## Credits
+
+Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0. Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
