@@ -1,0 +1,95 @@
+extends Node
+## Renders representative screenshots. Run: godot res://tests/shots.tscn -- <out_dir> [name...]
+var out := "/tmp"
+var only: PackedStringArray = []
+
+
+func _ready() -> void:
+	Game.save_enabled = false
+	Game.profile = Game.new_profile()
+	Game.recompute()
+	var a := OS.get_cmdline_user_args()
+	if a.size() > 0: out = a[0]
+	only = a.slice(1)
+	seed(3)
+	add_child(load("res://scenes/main.tscn").instantiate())
+	run.call_deferred()
+
+
+func want(n: String) -> bool: return only.is_empty() or n in only
+
+
+func shot(n: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, n])
+	print("shot ", n)
+
+
+func wait(t: float) -> void: await get_tree().create_timer(t).timeout
+
+
+func gear(n: int, minr := 2) -> void:
+	for i in n:
+		var it := Loot.generate(Game.rng, 6, minr + Game.rng.randi() % (6 - minr))
+		Game.profile.bag.append(it)
+
+
+func room(lv: int, type := "") -> void:
+	var m: Node = Game.main
+	m._load_world(lv)
+	var d: Dungeon = m.world
+	for r in d.rooms:
+		if (type != "" and r.type == type) or (type == "" and r.type == "combat"):
+			var c := d.center(r)
+			Game.player.teleport(c + Vector3(0, 0, 6), PI)
+			Game.camera.snap(c + Vector3(0, 0, 6), 0.0)
+			break
+
+
+func run() -> void:
+	var m: Node = Game.main
+	Controls.touch = true
+	if want("title"):
+		await wait(1.6)
+		await shot("title")
+	m.start_game()
+	m._fade.color.a = 0.0
+	Controls.touch = true
+	if want("hub"):
+		await wait(1.0)
+		await shot("hub")
+	if want("combat"):
+		room(1)
+		var b := TestBot.new()
+		add_child(b)
+		Game.player.god = true
+		for i in 5:
+			await wait(1.3)
+			await shot("combat%d" % i)
+		b.queue_free()
+	if want("boss"):
+		room(3, "boss")
+		await wait(3.4)
+		await shot("boss")
+	if want("menus"):
+		m._load_world(0)
+		Game.profile.embers = 5000
+		Game.profile.shards = 80
+		gear(22)
+		var p: Dictionary = Game.profile.bag[3]
+		m.open_menu("character")
+		m.menus._sel = p
+		m.menus.refresh()
+		await wait(0.3)
+		await shot("menu_char")
+		m.menus.open("forge")
+		m.menus._sel = Game.profile.equip.weapon1
+		m.menus._sel_slot = "weapon1"
+		m.menus.refresh()
+		await wait(0.2)
+		await shot("menu_forge")
+		for n in ["skills", "hearth", "gate", "settings", "controls", "pause"]:
+			m.menus.open(n)
+			await wait(0.2)
+			await shot("menu_" + n)
+	get_tree().quit()

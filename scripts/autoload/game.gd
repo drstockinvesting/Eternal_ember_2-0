@@ -1,0 +1,369 @@
+extends Node
+## Global state: profile (saved), derived stats, currency, time effects, and handles to the live world.
+
+signal profile_changed
+signal toast(text: String, color: Color)
+signal loot_toast(item: Dictionary)
+
+const SAVE_PATH := "user://ember_save.json"
+const SAVE_VERSION := 1
+const BAG_SIZE := 48
+const ATTRS := {
+	"str": ["Strength", "+2.2% damage"],
+	"dex": ["Dexterity", "+0.4% crit, +0.35% attack speed"],
+	"vit": ["Vitality", "+8 health"],
+	"end": ["Endurance", "+4 stamina, +2 armor"],
+	"flm": ["Flame", "+2.2% skill and fire damage"],
+}
+const SETTINGS := {"sens": 1.0, "music": 0.6, "fx": 0.9, "quality": 1, "shake": 1.0, "invert": false, "autocam": true, "vibrate": true, "autosalvage": -1, "fps": false}
+
+var profile := {}
+var stats := {}
+var player: Player
+var camera: CameraRig
+var fx: Fx
+var hud: Hud
+var main: Node
+var foes: Array[Foe] = []           ## live enemies (kept flat for cheap queries)
+var rng := RandomNumberGenerator.new()
+var foe_time := 1.0                 ## enemy-only time scale ("Ember Time" after a perfect dodge)
+var _slow_t := 0.0
+var _stop_t := 0.0
+var save_enabled := true
+var metrics := {}                   ## counters for the balance sim
+
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	rng.randomize()
+	profile = new_profile()
+	load_game()
+	apply_settings()
+	recompute()
+
+
+# --- profile ---------------------------------------------------------------
+func new_profile() -> Dictionary:
+	var p := {"v": SAVE_VERSION, "seed": randi(), "level": 1, "embers": 0, "shards": 5, "points": 1, "attrs": {"str": 0, "dex": 0, "vit": 0, "end": 0, "flm": 0},
+		"skills": {"wave": 1, "hook": 1}, "slots": ["wave", "hook"], "equip": {}, "bag": [], "active": "weapon1", "max_floor": 1, "clears": {},
+		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "tutorial": 0, "settings": SETTINGS.duplicate()}
+	var r := RandomNumberGenerator.new()
+	r.seed = p.seed
+	for c: Array in [["weapon1", "sword", "sword_1handed", "Worn Longsword"], ["weapon2", "twin", "dagger", "Chipped Daggers"]]:
+		var w := Loot.generate(r, 1, Loot.COMMON, "weapon")
+		w.cls = c[1]
+		w.model = c[2]
+		w.name = c[3]
+		w.base = {"damage": Loot.WEAPONS[c[1]].dmg}
+		p.equip[c[0]] = w
+	var ch := Loot.generate(r, 1, Loot.COMMON, "chest")
+	ch.cls = "plate"
+	ch.model = "Knight"
+	ch.name = "Dented Cuirass"
+	ch.base = {"armor": 15.0, "hp": 10.0}
+	p.equip["chest"] = ch
+	return p
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+func save_game() -> void:
+	if not save_enabled:
+		return
+	# Write-then-rename so a crash or a killed mobile app can't truncate the save.
+	var f := FileAccess.open(SAVE_PATH + ".tmp", FileAccess.WRITE)
+	if f == null:
+		push_warning("Save failed: %s" % error_string(FileAccess.get_open_error()))
+		return
+	f.store_string(JSON.stringify(profile))
+	f.close()
+	DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
+
+
+func load_game() -> void:
+	if not has_save():
+		return
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	if not d is Dictionary or int(d.get("v", 0)) != SAVE_VERSION:
+		DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".bad")
+		push_warning("Save unreadable; backed up and started fresh")
+		return
+	profile = sanitize(d)
+
+
+## JSON turns every number into a float; restore ints and fill keys added by newer builds.
+func sanitize(d: Dictionary) -> Dictionary:
+	var out := new_profile()
+	out.merge(d, true)
+	for k in ["v", "seed", "level", "embers", "shards", "points", "max_floor", "kills", "deaths", "best_combo", "best_floor", "tutorial"]:
+		out[k] = int(out[k])
+	for k: String in out.attrs: out.attrs[k] = int(out.attrs[k])
+	for k: String in out.skills: out.skills[k] = int(out.skills[k])
+	for k: String in out.clears: out.clears[k] = int(out.clears[k])
+	var items: Array = out.bag + out.equip.values()
+	for it: Dictionary in items:
+		for k in ["rarity", "ilvl", "plus"]: it[k] = int(it[k])
+	var s := SETTINGS.duplicate()
+	s.merge(out.settings, true)
+	for k in ["quality", "autosalvage"]: s[k] = int(s[k])
+	out.settings = s
+	if not out.lost.is_empty():
+		for k in ["floor", "room", "amount"]: out.lost[k] = int(out.lost[k])
+	return out
+
+
+func reset_profile() -> void:
+	var s: Dictionary = profile.settings
+	profile = new_profile()
+	profile.settings = s
+	recompute()
+	save_game()
+
+
+func setting(k: String) -> Variant:
+	return profile.settings.get(k, SETTINGS.get(k))
+
+
+func apply_settings() -> void:
+	Sfx.set_volumes(setting("music"), setting("fx"))
+	var q: int = setting("quality")
+	var vp := get_viewport()
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
+	vp.scaling_3d_scale = [0.7, 0.85 if OS.has_feature("mobile") else 1.0, 1.0][q]
+	Engine.max_fps = 60 if OS.has_feature("mobile") else 0
+
+
+# --- stats -----------------------------------------------------------------
+func active_weapon() -> Dictionary:
+	return profile.equip.get(profile.active, {})
+
+
+func weapon_class() -> String:
+	var w := active_weapon()
+	return w.cls if not w.is_empty() else "sword"
+
+
+func set_count(id: String) -> int:
+	var n := 0
+	for s: String in profile.equip:
+		if s in Loot.SET_SLOTS and profile.equip[s].set == id:
+			n += 1
+	return n
+
+
+func set_active(id: String) -> bool:
+	return set_count(id) >= 4
+
+
+func has_power(id: String) -> bool:
+	for s: String in profile.equip:
+		if s.begins_with("weapon") and s != profile.active:
+			continue
+		if profile.equip[s].power == id:
+			return true
+	return false
+
+
+func recompute() -> void:
+	stats = compute(profile)
+	profile_changed.emit()
+
+
+func compute(p: Dictionary) -> Dictionary:
+	var sum := {}
+	for k: String in Loot.STATS: sum[k] = 0.0
+	for s: String in p.equip:
+		if s.begins_with("weapon") and s != p.active:
+			continue
+		var st := Loot.item_stats(p.equip[s])
+		for k: String in st: sum[k] += st[k]
+	for id: String in Loot.SETS:
+		var n := 0
+		for s in Loot.SET_SLOTS:
+			if p.equip.has(s) and p.equip[s].set == id: n += 1
+		if n >= 2:
+			for k: String in Loot.SETS[id].two: sum[k] += Loot.SETS[id].two[k]
+	for id: String in Skills.PASSIVE:
+		var rank: int = p.skills.get(id, 0)
+		for k: String in Skills.PASSIVE[id].stat: sum[k] += Skills.PASSIVE[id].stat[k] * rank
+	var a: Dictionary = p.attrs
+	var out := {}
+	out.hp = (100.0 + 4.0 * (p.level - 1) + 8.0 * a.vit + sum.hp) * (1.0 + sum.hp_pct)
+	out.stamina = 100.0 + 4.0 * a.end + sum.stamina
+	out.armor = (6.0 + 2.0 * a.end + sum.armor) * (1.0 + sum.armor_pct)
+	out.damage = maxf(sum.damage, 5.0) * (1.0 + 0.022 * a.str + sum.dmg_pct)
+	out.crit = minf(0.05 + 0.004 * a.dex + sum.crit, 0.75)
+	out.crit_dmg = 0.6 + sum.crit_dmg
+	out.haste = minf(sum.haste + 0.0035 * a.dex, 0.6)
+	out.fire = sum.fire + 0.022 * a.flm
+	out.skill_dmg = sum.skill_dmg + 0.022 * a.flm
+	out.cdr = minf(sum.cdr, 0.5)
+	out.lifesteal = minf(sum.lifesteal, 0.12)
+	out.move = minf(sum.move, 0.35)
+	out.gauge = sum.gauge
+	out.magic_find = sum.magic_find
+	return out
+
+
+## Damage taken multiplier from armour, relative to enemy level so armour must keep pace.
+func armor_mult(level: int) -> float:
+	return 1.0 - clampf(stats.armor / (stats.armor + 80.0 * pow(1.16, level - 1)), 0.0, 0.8)
+
+
+# --- progression -----------------------------------------------------------
+func level_cost() -> int:
+	return int(70 * pow(1.18, profile.level - 1))
+
+
+func level_up(attr: String) -> bool:
+	if profile.embers < level_cost():
+		return false
+	profile.embers -= level_cost()
+	profile.level += 1
+	profile.points += 1
+	profile.attrs[attr] += 1
+	recompute()
+	save_game()
+	return true
+
+
+func rank_skill(id: String) -> bool:
+	if profile.points < 1 or profile.skills.get(id, 0) >= Skills.MAX_RANK:
+		return false
+	profile.points -= 1
+	profile.skills[id] = profile.skills.get(id, 0) + 1
+	recompute()
+	save_game()
+	return true
+
+
+func gain_embers(n: int) -> void:
+	profile.embers += n
+	profile_changed.emit()
+
+
+## Adds to the bag; returns false when full. Applies auto-salvage if enabled.
+func give_item(it: Dictionary) -> bool:
+	if it.rarity <= setting("autosalvage") and it.rarity <= Loot.RARE:
+		profile.shards += Loot.salvage_value(it)
+		toast.emit("Salvaged %s" % it.name, Loot.COLORS[it.rarity])
+		return true
+	if profile.bag.size() >= BAG_SIZE:
+		return false
+	profile.bag.append(it)
+	loot_toast.emit(it)
+	profile_changed.emit()
+	return true
+
+
+func equip_item(it: Dictionary, slot := "") -> void:
+	if slot == "":
+		slot = it.slot if it.slot != "weapon" else _best_weapon_slot(it)
+	var i := bag_index(it)
+	if i < 0:
+		return
+	profile.bag.remove_at(i)
+	if profile.equip.has(slot):
+		profile.bag.insert(mini(i, profile.bag.size()), profile.equip[slot])
+	profile.equip[slot] = it
+	recompute()
+	save_game()
+
+
+func _best_weapon_slot(it: Dictionary) -> String:
+	for s in ["weapon1", "weapon2"]:
+		if profile.equip.has(s) and profile.equip[s].cls == it.cls:
+			return s
+	return "weapon2" if profile.active == "weapon1" else "weapon1"
+
+
+func bag_index(it: Dictionary) -> int:
+	for i in profile.bag.size():
+		if profile.bag[i].uid == it.uid:
+			return i
+	return -1
+
+
+func salvage(it: Dictionary) -> int:
+	var i := bag_index(it)
+	if i < 0 or it.fav:
+		return 0
+	profile.bag.remove_at(i)
+	var v := Loot.salvage_value(it)
+	profile.shards += v
+	profile_changed.emit()
+	return v
+
+
+func can_pay(c: Dictionary) -> bool:
+	return profile.embers >= c.embers and profile.shards >= c.shards
+
+
+func upgrade(it: Dictionary) -> bool:
+	var c := Loot.upgrade_cost(it)
+	if it.plus >= Loot.MAX_PLUS or not can_pay(c):
+		return false
+	profile.embers -= c.embers
+	profile.shards -= c.shards
+	it.plus += 1
+	recompute()
+	save_game()
+	return true
+
+
+## Rerolls the weakest-rolled affix into another stat from the slot's pool.
+func reroll(it: Dictionary, index: int) -> bool:
+	var c := Loot.reroll_cost(it)
+	if index >= it.affixes.size() or not can_pay(c):
+		return false
+	profile.embers -= c.embers
+	profile.shards -= c.shards
+	var used: Array = it.affixes.map(func(a: Array) -> String: return a[0])
+	var pool: Array = Loot.POOLS[it.slot].filter(func(s: String) -> bool: return not s in used or s == used[index])
+	var s: String = pool[rng.randi() % pool.size()]
+	it.affixes[index] = [s, Loot._roll(s, it.ilvl, rng, Loot.RARITY_MULT[it.rarity])]
+	recompute()
+	save_game()
+	return true
+
+
+func floor_seed(level: int) -> int:
+	return hash([profile.seed, level, profile.clears.get(str(level), 0)])
+
+
+func count(k: String, v := 1.0) -> void:
+	metrics[k] = metrics.get(k, 0.0) + v
+
+
+# --- time ------------------------------------------------------------------
+func hitstop(seconds: float) -> void:
+	_stop_t = maxf(_stop_t, seconds)
+	Engine.time_scale = 0.04
+
+
+func slow_foes(seconds: float) -> void:
+	_slow_t = seconds
+	foe_time = 0.22
+
+
+func _process(dt: float) -> void:
+	var real := dt / Engine.time_scale
+	if _stop_t > 0.0:
+		_stop_t -= real
+		if _stop_t <= 0.0: Engine.time_scale = 1.0
+	if foe_time < 1.0:
+		_slow_t -= real
+		if _slow_t <= 0.0: foe_time = minf(1.0, foe_time + 5.0 * real)
+
+
+func vibrate(ms: int) -> void:
+	if setting("vibrate") and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms)
+
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST] and not profile.is_empty():
+		save_game()

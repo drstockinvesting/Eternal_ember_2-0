@@ -1,0 +1,107 @@
+class_name CameraRig
+extends Node3D
+## Third-person orbit camera: collision, lock-on framing, combat assist and trauma shake.
+
+var cam := Camera3D.new()
+var yaw := 0.0
+var pitch := -0.5
+var lock: Foe
+var dist := 8.2
+var _cur_dist := 8.2
+var _pivot := Vector3.ZERO
+var _trauma := 0.0
+var _kick := 0.0
+var _idle_look := 0.0
+var cinematic := 0.0    ## slow orbit for title / death
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.fov = 62.0
+	cam.near = 0.15
+	cam.far = 90.0
+	add_child(cam)
+	cam.make_current()
+
+
+func shake(amount: float) -> void:
+	_trauma = minf(1.0, _trauma + amount * float(Game.setting("shake")))
+
+
+func kick(deg: float) -> void:
+	_kick = maxf(_kick, deg)
+
+
+func snap(p: Vector3, y: float) -> void:
+	yaw = y
+	pitch = -0.5
+	_pivot = p + Vector3.UP * 1.6
+	lock = null
+
+
+func basis_flat() -> Basis:
+	return Basis(Vector3.UP, yaw)
+
+
+func _process(dt: float) -> void:
+	var p := Game.player
+	if not is_instance_valid(p):
+		return
+	var real := minf(dt / maxf(Engine.time_scale, 0.01), 0.05)
+	var look := Controls.take_look()
+	if look != Vector2.ZERO:
+		_idle_look = 0.0
+		yaw = wrapf(yaw - look.x, -PI, PI)
+		pitch = clampf(pitch + look.y * (1.0 if Game.setting("invert") else -1.0), -1.15, 0.3)
+	else:
+		_idle_look += real
+	if is_instance_valid(lock) and lock.alive:
+		var d := lock.global_position - p.global_position
+		if d.length() > 24.0:
+			lock = null
+		else:
+			var want := atan2(-d.x, -d.z)
+			if d.length() > 1.2:
+				yaw = lerp_angle(yaw, want, 1.0 - exp(-6.0 * real))
+			pitch = lerpf(pitch, -0.44 - 0.3 / maxf(d.length(), 1.0), 1.0 - exp(-4.0 * real))
+	else:
+		lock = null
+		if Game.setting("autocam") and _idle_look > 0.7 and cinematic == 0.0:
+			_assist(p, real)
+	if cinematic > 0.0:
+		yaw += cinematic * real
+	var target := p.get_global_transform_interpolated().origin + Vector3.UP * 1.6
+	if is_instance_valid(lock):
+		target += (lock.global_position - p.global_position).limit_length(6.0) * 0.22
+	_pivot = _pivot.lerp(target, 1.0 - exp(-14.0 * real)) if _pivot.distance_to(target) < 12.0 else target
+	var b := Basis.from_euler(Vector3(pitch, yaw, 0))
+	var want_dist := dist + (1.4 if p.in_combat() else 0.0)
+	var q := PhysicsRayQueryParameters3D.create(_pivot, _pivot + b.z * (want_dist + 0.4), 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		want_dist = maxf(1.6, _pivot.distance_to(hit.position) - 0.4)
+	_cur_dist = lerpf(_cur_dist, want_dist, 1.0 - exp(-(22.0 if want_dist < _cur_dist else 4.0) * real))
+	_trauma = maxf(0.0, _trauma - real * 1.9)
+	_kick = lerpf(_kick, 0.0, 1.0 - exp(-9.0 * real))
+	var t := Time.get_ticks_msec() * 0.001
+	var s := _trauma * _trauma
+	var off := Vector3(sin(t * 61.0), sin(t * 73.0 + 1.7), 0) * s * 0.35
+	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _pivot + b * (Vector3(0, 0, _cur_dist) + off))
+	cam.fov = 62.0 + _kick + (6.0 if p.ember_t > 0.0 else 0.0)
+
+
+## Hands-free help: drift behind movement, and turn toward fights happening off-screen.
+func _assist(p: Player, dt: float) -> void:
+	var mv := Controls.move_vector()
+	yaw = wrapf(yaw - mv.x * dt * 1.15, -PI, PI)
+	pitch = lerpf(pitch, -0.5, 1.0 - exp(-0.8 * dt))
+	if Game.foes.is_empty():
+		return
+	var sum := Vector3.ZERO
+	for f in Game.foes:
+		var d := f.global_position - p.global_position
+		sum += d.normalized() / maxf(d.length(), 2.0)
+	if sum.length() > 0.05:
+		var diff := angle_difference(yaw, atan2(-sum.x, -sum.z))
+		if absf(diff) > 0.75:
+			yaw += signf(diff) * minf(absf(diff) - 0.75, 1.0) * dt * 1.5

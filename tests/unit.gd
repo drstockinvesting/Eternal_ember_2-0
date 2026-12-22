@@ -1,0 +1,188 @@
+extends Node
+## Fast logic tests: loot, stats, layouts, saves, moves, controls. Run: godot --headless res://tests/unit.tscn
+var fails := 0
+var checks := 0
+
+
+func ok(c: bool, what: String) -> void:
+	checks += 1
+	if not c:
+		fails += 1
+		printerr("FAIL: ", what)
+
+
+func _ready() -> void:
+	Game.save_enabled = false
+	Game.profile = Game.new_profile()
+	Game.recompute()
+	_loot()
+	_forge()
+	_sets()
+	_layouts()
+	_moves()
+	_foes()
+	_save()
+	_inventory()
+	print("%d checks, %d failures" % [checks, fails])
+	get_tree().quit(1 if fails else 0)
+
+
+func _loot() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1
+	var counts := [0, 0, 0, 0, 0, 0]
+	for i in 20000: counts[Loot.roll_rarity(r)] += 1
+	ok(counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > counts[3] and counts[3] > counts[4], "rarity order %s" % [counts])
+	ok(counts[4] > 60 and counts[5] > 60, "legendary and set items drop %s" % [counts])
+	var mf := [0, 0, 0, 0, 0, 0]
+	for i in 20000: mf[Loot.roll_rarity(r, 1.0)] += 1
+	ok(mf[4] > counts[4] * 1.3, "magic find raises legendaries")
+	for i in 5000:
+		ok(Loot.roll_rarity(r, 0.0, Loot.RARE) >= Loot.RARE, "rarity floor") if i < 200 else null
+		var it := Loot.generate(r, 1 + i % 40)
+		var seen := {}
+		for a: Array in it.affixes:
+			if seen.has(a[0]) or a[1] <= 0.0 or not a[0] in Loot.POOLS[it.slot]: ok(false, "bad affix %s" % it)
+			seen[a[0]] = true
+		if it.affixes.size() != Loot.AFFIX_COUNT[it.rarity]: ok(false, "affix count %s" % it)
+		if it.name == "" or it.base.is_empty(): ok(false, "incomplete %s" % it)
+		if it.slot == "weapon" and not ResourceLoader.exists("res://assets/weapons/%s.gltf" % it.model): ok(false, "model %s" % it.model)
+		if it.rarity == Loot.LEGENDARY and not it.slot in Loot.POWERS[it.power].slots: ok(false, "power slot %s" % it)
+		if it.rarity == Loot.SET and it.set == "": ok(false, "set id")
+	var lo := 0.0
+	var hi := 0.0
+	for i in 200:
+		lo += Loot.generate(r, 1, Loot.RARE, "weapon").base.damage
+		hi += Loot.generate(r, 10, Loot.RARE, "weapon").base.damage
+	ok(hi > lo * 2.2, "item level scales weapons")
+
+
+func _forge() -> void:
+	var r := RandomNumberGenerator.new()
+	var it := Loot.generate(r, 3, Loot.RARE, "weapon")
+	Game.profile.embers = 0
+	ok(not Game.upgrade(it), "cannot upgrade broke")
+	Game.profile.embers = 10000000
+	Game.profile.shards = 10000
+	var before: float = Loot.item_stats(it).damage
+	for i in 15: Game.upgrade(it)
+	ok(it.plus == Loot.MAX_PLUS, "upgrade cap")
+	ok(Loot.item_stats(it).damage > before * 1.8, "upgrades matter")
+	for i in 30: ok(Game.reroll(it, 1), "reroll")
+	var ids: Array = it.affixes.map(func(a: Array) -> String: return a[0])
+	ok(ids.size() == 3 and ids.count(ids[0]) == 1 and ids.count(ids[1]) == 1, "reroll keeps affixes unique")
+
+
+func _sets() -> void:
+	Game.profile = Game.new_profile()
+	var r := RandomNumberGenerator.new()
+	Game.recompute()
+	ok(not Game.set_active("storm"), "no set")
+	for i in 4:
+		var s: String = Loot.SET_SLOTS[i]
+		var it := Loot.generate(r, 1, Loot.SET, s)
+		it.set = "storm"
+		it.affixes = []
+		Game.profile.equip[s] = it
+		Game.recompute()
+		if i == 1: ok(Game.stats.haste >= 0.12, "2 piece bonus")
+		ok(Game.set_active("storm") == (i >= 3), "4 piece at %d" % (i + 1))
+	Game.profile.equip.weapon2.power = "chain"
+	ok(not Game.has_power("chain"), "holstered weapon powers are inactive")
+	Game.profile.active = "weapon2"
+	ok(Game.has_power("chain"), "active weapon power")
+
+
+func _layouts() -> void:
+	for s in 400:
+		var lv := 1 + s % 15
+		var d := DungeonGen.generate(s * 7919, lv)
+		var n: int = d.rooms.size()
+		var reach := DungeonGen._bfs(n, d.links)
+		ok(not -1 in reach, "rooms connected seed %d" % s)
+		var types: Array = d.rooms.map(func(r: Dictionary) -> String: return r.type)
+		ok(types.count("boss" if lv % 3 == 0 else "guardian") == 1 and types.count("start") == 1, "one exit seed %d" % s)
+		# flood fill the real tiles
+		var seen := {d.rooms[0].center: true}
+		var q: Array[Vector2i] = [d.rooms[0].center]
+		while not q.is_empty():
+			var c: Vector2i = q.pop_back()
+			for o in DungeonGen.DIRS:
+				if d.tiles.has(c + o) and not seen.has(c + o):
+					seen[c + o] = true
+					q.append(c + o)
+		ok(seen.size() == d.tiles.size(), "tiles connected seed %d" % s)
+		for a in d.rooms:
+			for b in d.rooms:
+				if a.id < b.id and a.rect.grow(1).intersects(b.rect): ok(false, "overlap seed %d" % s)
+	ok(str(DungeonGen.generate(5, 4)) == str(DungeonGen.generate(5, 4)), "deterministic")
+
+
+func _moves() -> void:
+	var lib := ActorModel.library()
+	for cls: String in ["sword", "great", "twin"]:
+		var ids: Array = Moves.LIB[cls].keys() + Moves.LIB["any"].keys()
+		for id: String in ids:
+			var m := Moves.fetch(cls, id)
+			ok(lib.has_animation(m.a), "anim %s" % m.a)
+			var dir := signf(m.s)
+			ok((m.hits[0] - m.f) * dir >= 0.0 and (m.e - m.c) * dir > 0.0 and (m.c - m.hits[0]) * dir >= 0.0, "timeline %s/%s" % [cls, id])
+			ok(m.e <= lib.get_animation(m.a).length + 0.01, "clip length %s/%s" % [cls, id])
+			for k in ["L", "H"]:
+				if m[k] != "": ok(Moves.has(cls, m[k]), "chain %s/%s -> %s" % [cls, id, m[k]])
+
+
+func _foes() -> void:
+	var lib := ActorModel.library()
+	for t: Dictionary in [Foes.MOBS, Foes.BOSSES]:
+		for k: String in t:
+			ok(ResourceLoader.exists("res://assets/characters/%s.glb" % t[k].model), "model")
+			for a: Dictionary in t[k].attacks:
+				var f := Foes.attack(a)
+				ok(lib.has_animation(f.anim), "foe anim %s" % f.anim)
+				ok(f.wind >= 0.5, "%s/%s telegraph is long enough to react to" % [k, f.id])
+				ok(f.hit[0] > f.from, "foe hit")
+
+
+func _save() -> void:
+	Game.profile = Game.new_profile()
+	Game.profile.bag.append(Loot.generate(Game.rng, 5, Loot.SET))
+	Game.profile.lost = {"floor": 3, "room": 2, "amount": 55}
+	Game.profile.clears = {"1": 2}
+	Game.recompute()
+	var a := Game.stats.duplicate()
+	var seed_a := Game.floor_seed(2)
+	var back := Game.sanitize(JSON.parse_string(JSON.stringify(Game.profile)))
+	var ja := JSON.stringify(back, "", true)
+	var jb := JSON.stringify(Game.profile, "", true)
+	for i in ja.length():
+		if ja[i] != jb[i]:
+			print(ja.substr(maxi(0, i - 60), 90), "\n", jb.substr(maxi(0, i - 60), 90))
+			break
+	ok(JSON.stringify(back, "", true) == JSON.stringify(Game.profile, "", true), "save round-trip")
+	ok(typeof(back.bag[0].rarity) == TYPE_INT and typeof(back.lost.amount) == TYPE_INT, "ints restored")
+	Game.profile = back
+	Game.recompute()
+	ok(str(a) == str(Game.stats), "stats identical after load")
+	ok(seed_a == Game.floor_seed(2), "floor seed survives save")
+	var old: Dictionary = JSON.parse_string(JSON.stringify(Game.profile))
+	old.erase("skills")
+	old.settings.erase("sens")
+	ok(Game.sanitize(old).settings.sens == 1.0 and Game.sanitize(old).skills.has("wave"), "older saves gain new keys")
+
+
+func _inventory() -> void:
+	Game.profile = Game.new_profile()
+	Game.recompute()
+	var n := 0
+	while Game.give_item(Loot.generate(Game.rng, 1, Loot.MAGIC, "ring")): n += 1
+	ok(n == Game.BAG_SIZE, "bag fills to limit")
+	Game.equip_item(Game.profile.bag[5])
+	Game.equip_item(Game.profile.bag[5])
+	ok(Game.profile.bag.size() == Game.BAG_SIZE - 1 and Game.profile.equip.has("ring"), "equip swaps back into bag")
+	Game.profile.bag[0].fav = true
+	ok(Game.salvage(Game.profile.bag[0]) == 0, "locked items cannot be salvaged")
+	Game.profile.settings.autosalvage = 1
+	var sh: int = Game.profile.shards
+	Game.give_item(Loot.generate(Game.rng, 1, Loot.COMMON))
+	ok(Game.profile.shards == sh + 1, "auto-salvage")
