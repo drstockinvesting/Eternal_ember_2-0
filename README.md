@@ -53,7 +53,8 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 - **Android:** `tools/setup_android_export.sh` then `godot --headless --export-debug Android build/EternalEmber.apk`. This is debug-signed for sideloading. The Play Store needs your own release key and an AAB (Gradle) build.
 - **iOS:** needs a Mac with Xcode and an Apple Developer team ID in the preset.
-- **macOS / Windows / Linux / Web:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
+- **Web:** `tools/build_web.sh` writes a ready-to-host site to `build/web-site`. The start page is `web/index.html`; it also pauses the game when the browser takes the mouse back on Esc. To try it locally, run `python3 -m http.server -d build/web-site`. In a browser, guard with L: Ctrl+W closes the tab.
+- **macOS / Windows / Linux:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
 
 ## Layout
 
@@ -64,6 +65,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
 | `scripts/autoload/` | Game state and saves, input, audio |
+| `web/` | Start page and loader for the browser version |
 | `tools/` | Asset pipeline, audio synthesis, icon, strike-frame measurement |
 
 ## Credits
