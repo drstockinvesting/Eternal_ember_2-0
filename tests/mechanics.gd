@@ -128,6 +128,7 @@ func run() -> void:
 			p.god = true
 			for ch in s:
 				await tap("light" if ch == "L" else "heavy", 2)
+				await frames(3)  # let the release register before the next press
 				for i in 60:
 					if p.state != Player.S.ATTACK or (p._at - p.move.c) * signf(p.move.s) >= 0.0: break
 					await frames(1)
