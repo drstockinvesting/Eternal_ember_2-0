@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Eternal Ember</title>
+<meta name="claude:search" content="Eternal Ember, a playable third-person 3D action RPG in the browser, built in Godot. Fight through generated dungeon floors with light and heavy combos, dodges and guards, collect loot and beat bosses. Dark fantasy look. Souls-like, hack and slash, Diablo-style loot game. Works with keyboard and mouse, gamepad or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;700&family=Cinzel:wght@600&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050508;color:#f3e9dc;overflow:hidden;color-scheme:dark;font:17px/1.45 "Alegreya Sans",sans-serif}
+canvas{display:block;touch-action:none;outline:none}
+#cover{position:fixed;inset:0;overflow:auto;display:flex;background:linear-gradient(90deg,#050508f2 25%,#05050899 60%,#05050833),url(cover.jpg) center/cover #050508}
+#in{margin:auto 0;padding:24px clamp(20px,6vw,80px);width:min(100%,600px)}
+h1{font:600 clamp(32px,6vw,52px)/1.05 Cinzel,serif;margin:0 0 16px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:0 0 14px}dt{font-weight:700;color:#ffb066}dd{margin:0}
+p{margin:0 0 16px}
+#go{font:700 18px "Alegreya Sans",sans-serif;min-height:48px;padding:0 32px;border:0;border-radius:4px;background:#ff8a3c;color:#1a0b03;cursor:pointer}
+#go:disabled{background:#3a302b;color:#d8c9bb;cursor:default}#go:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.t{display:none}@media(pointer:coarse){.k{display:none}.t{display:block}}
+</style></head><body>
+<canvas id="canvas" tabindex="0">This game needs a browser with canvas support.</canvas>
+<div id="cover"><div id="in">
+<h1>Eternal Ember</h1>
+<div class="k"><dl>
+<dt>Move, look</dt><dd>WASD, mouse</dd>
+<dt>Attack</dt><dd>Left click light, right click heavy (hold to launch)</dd>
+<dt>Dodge, jump</dt><dd>Shift, Space</dd>
+<dt>Guard</dt><dd>L</dd>
+<dt>Lock on, swap weapon</dt><dd>Tab, Q</dd>
+<dt>Skills, ember, flask</dt><dd>1 and 2, R, F</dd>
+<dt>Interact, bag, pause</dt><dd>E, I, Esc</dd></dl>
+<p>Ctrl also guards, but avoid it here: Ctrl+W closes the browser tab.</p></div>
+<p class="t">Turn your phone sideways. Move with the left stick, drag the right side to look, and use the buttons to fight.</p>
+<button id="go" disabled>Loading</button>
+</div></div>
+<script src="index.js"></script>
+<script>{
+const go=document.getElementById('go'),cover=document.getElementById('cover'),canvas=document.getElementById('canvas');
+const fail=e=>{console.error(e);cover.hidden=false;cover.style.display='';go.disabled=true;go.textContent='Could not start: '+(e?.message||e)};
+// The engine is stored in two parts because of the host's per-file size limit; join them as they stream in.
+const real=window.fetch.bind(window),PARTS=['engine-0.bin','engine-1.bin'];
+window.fetch=(u,o)=>{
+  if(typeof u!=='string'||!u.endsWith('index.wasm'))return real(u,o);
+  return Promise.all(PARTS.map(p=>real(p))).then(rs=>{
+    const bad=rs.find(r=>!r.ok);if(bad)throw new Error('download failed ('+bad.status+')');
+    let i=0,rd=rs[0].body.getReader();
+    return new Response(new ReadableStream({async pull(c){for(;;){
+      const {done,value}=await rd.read();
+      if(!done)return c.enqueue(value);
+      if(++i===rs.length)return c.close();
+      rd=rs[i].body.getReader();
+    }}}),{headers:{'Content-Type':'application/wasm'}});
+  });
+};
+// Browsers release the mouse on Esc without telling the game. Pause then, and recapture on the next click.
+let want=false;
+const lock=canvas.requestPointerLock?.bind(canvas),unlock=document.exitPointerLock?.bind(document);
+const grab=()=>{try{lock?.()?.catch?.(()=>{})}catch{}};
+canvas.requestPointerLock=()=>{want=true;grab()};
+document.exitPointerLock=()=>{want=false;unlock?.()};
+document.addEventListener('pointerlockchange',()=>{
+  if(document.pointerLockElement||!want)return;
+  const k=t=>canvas.dispatchEvent(new KeyboardEvent(t,{code:'Escape',key:'Escape',bubbles:true,cancelable:true}));
+  k('keydown');setTimeout(()=>k('keyup'),120);
+});
+canvas.addEventListener('pointerdown',e=>{if(want&&e.pointerType==='mouse'&&!document.pointerLockElement)grab()});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+
+const missing=Engine.getMissingFeatures({threads:false});
+if(missing.length)fail('this browser lacks '+missing.join(', '));
+else{
+  const engine=new Engine({args:[],canvas,canvasResizePolicy:2,executable:'index',mainPack:'game.bin',focusCanvas:false,gdextensionLibs:[],fileSizes:{'game.bin':__PCK_SIZE__,'index.wasm':__WASM_SIZE__}});
+  engine.startGame({onProgress(a,b){if(b>0)go.textContent=a<b?'Loading '+Math.floor(a/b*100)+'%':'Starting'}})
+    .then(()=>{go.disabled=false;go.textContent='Play';go.onclick=()=>{cover.style.display='none';canvas.focus()}},fail);
+}
+}</script></body></html>
