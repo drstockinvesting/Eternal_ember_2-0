@@ -1,0 +1,219 @@
+extends Node
+## Scripted checks of signature mechanics in the live game.
+## godot --headless --fixed-fps 60 res://tests/mechanics.tscn   (use a throwaway XDG_DATA_HOME: this writes a save)
+var fails := 0
+
+
+func ok(c: bool, what: String) -> void:
+	print("ok    " if c else "FAIL  ", what)
+	if not c: fails += 1
+
+
+func frames(n: int) -> void:
+	for i in n: await get_tree().physics_frame
+
+
+func tap(a: String, n := 3) -> void:
+	Input.action_press(a)
+	await frames(n)
+	Input.action_release(a)
+
+
+func arena(kind := "warrior", dist := 2.0, boss := false, lvl := 1) -> Foe:
+	var m: Node = Game.main
+	m._load_world(lvl)
+	var d: Dungeon = m.world
+	d.set_physics_process(false)
+	Game.camera.lock = null
+	Game.player.restore()
+	var c := d.center(d.rooms[0])
+	Game.player.teleport(c, 0.0)
+	var f := Foe.create(kind, lvl, [], boss)
+	f.position = c + Vector3(0, 0, dist)
+	d.add_child(f)
+	await frames(2)
+	if not boss: f.state = Foe.S.CHASE
+	f._cd = 99.0
+	f._face = PI
+	return f
+
+
+func attack(f: Foe, i: int) -> void:
+	f._begin(Foes.attack(f.data.attacks[i]))
+
+
+func _ready() -> void:
+	Game.save_enabled = false
+	Game.profile = Game.new_profile()
+	Game.recompute()
+	seed(11)
+	add_child(load("res://scenes/main.tscn").instantiate())
+	run.call_deferred()
+
+
+func run() -> void:
+	var m: Node = Game.main
+	m.start_game()
+	var p := Game.player
+	# Plain hit
+	var f := await arena()
+	attack(f, 0)
+	await frames(70)
+	ok(p.hp < Game.stats.hp, "unanswered attack hurts")
+	# Block
+	f = await arena()
+	Input.action_press("guard")
+	await frames(20)
+	attack(f, 0)
+	await frames(60)
+	Input.action_release("guard")
+	ok(p.hp > Game.stats.hp * 0.95 and p.stamina < Game.stats.stamina, "guard trades stamina for safety (hp %d)" % p.hp)
+	# Red ignores guard
+	f = await arena()
+	Input.action_press("guard")
+	await frames(20)
+	attack(f, 2)
+	await frames(80)
+	Input.action_release("guard")
+	ok(p.hp < Game.stats.hp * 0.9, "red attack goes through guard")
+	# Perfect guard + riposte
+	f = await arena()
+	attack(f, 0)
+	await frames(int((f._atk.wind_r - 0.08) * 60))
+	await tap("guard", 2)
+	await frames(14)
+	ok(p.hp == Game.stats.hp and f.vulnerable(), "perfect guard stuns attacker")
+	var h := f.hp
+	await tap("light")
+	await frames(25)
+	ok(p.move_id == "riposte" and f.hp < h - 30, "riposte lands (%d damage)" % (h - f.hp))
+	# Perfect dodge
+	f = await arena()
+	attack(f, 0)
+	await frames(int((f._atk.wind_r - 0.1) * 60))
+	await tap("dodge", 2)
+	await frames(8)
+	ok(p.hp == Game.stats.hp and Game.foe_time < 0.5, "perfect dodge triggers Ember Time")
+	await frames(150)
+	ok(Game.foe_time == 1.0, "Ember Time ends")
+	# Launch, follow, juggle, plunge
+	f = await arena("minion")
+	f.hp = 9999
+	f.max_hp = 9999
+	Input.action_press("heavy")
+	var top := 0.0
+	var mine := 0.0
+	for i in 45:
+		await frames(1)
+		top = maxf(top, f.global_position.y)
+		mine = maxf(mine, p.global_position.y)
+	Input.action_release("heavy")
+	ok(top > 1.2 and mine > 1.0, "held heavy launches foe %.1fm and follows %.1fm" % [top, mine])
+	var c0 := p.combo
+	for i in 3:
+		await tap("light")
+		await frames(12)
+	ok(p.airborne() and p.combo >= c0 + 2, "air combo keeps both aloft (%d hits)" % (p.combo - c0))
+	await tap("heavy")
+	await frames(50)
+	ok(not p.airborne(), "plunge lands")
+	# Every combo string runs for every weapon class
+	for cls: String in Loot.WEAPONS:
+		Game.active_weapon().cls = cls
+		Game.active_weapon().model = Loot.WEAPONS[cls].models.keys()[0]
+		Game.recompute()
+		for s: String in ["LLLL", "LH", "LLH", "LLLH", "HH", "HL"]:
+			f = await arena("minion", 1.8)
+			f.hp = 9999
+			p.god = true
+			for ch in s:
+				await tap("light" if ch == "L" else "heavy", 2)
+				await frames(3)  # let the release register before the next press
+				for i in 60:
+					if p.state != Player.S.ATTACK or (p._at - p.move.c) * signf(p.move.s) >= 0.0: break
+					await frames(1)
+			var waited := 0
+			while p.state != Player.S.MOVE and waited < 110:
+				waited += 1
+				await frames(1)
+			if f.hp > 9999 - 15 or p.state != Player.S.MOVE: ok(false, "%s %s (state %d)" % [cls, s, p.state])
+	p.god = false
+	ok(true, "all combo strings executed")
+	# Touch must survive the mouse events browsers and Windows send alongside it
+	Controls.gameplay = true
+	var td := InputEventScreenTouch.new()
+	td.index = 0
+	td.position = Vector2(200, 500)
+	td.pressed = true
+	Controls._input(td)
+	Game.hud._input(td)
+	var mm := InputEventMouseMotion.new()
+	mm.relative = Vector2(30, 0)
+	Controls._touch_ms = -10000
+	Controls._input(mm)
+	ok(Controls.touch, "mouse echo ignored while a finger is down")
+	var tu: InputEventScreenTouch = td.duplicate()
+	tu.pressed = false
+	Controls._input(tu)
+	Game.hud._input(tu)
+	Controls._input(mm)
+	ok(Controls.touch, "mouse echo ignored right after a tap")
+	Controls._touch_ms = -10000
+	Controls._input(mm)
+	ok(not Controls.touch, "a real mouse still takes over")
+	# Skills
+	for id: String in Skills.ACTIVE:
+		Game.profile.skills[id] = 5
+		Game.profile.slots = [id, "hook" if id != "hook" else "wave"]
+		p.cds = [0.0, 0.0]
+		f = await arena("minion", 4.0 if id != "storm" else 1.5)
+		f.hp = 99999
+		await tap("skill1")
+		await frames(140)
+		ok(f.hp < 99999, "skill %s connects" % id)
+	# Every boss attack
+	for b: String in Foes.BOSSES:
+		var fired := 0
+		for i in Foes.BOSSES[b].attacks.size():
+			f = await arena(b, 5.0, true, 3)
+			p.god = true
+			f.state = Foe.S.CHASE
+			Game.metrics.clear()
+			attack(f, i)
+			await frames(170)
+			if Game.metrics.get("strikes", 0) >= 1: fired += 1
+		f = await arena(b, 5.0, true, 3)
+		p.god = true
+		f.state = Foe.S.CHASE
+		f.hp = f.max_hp * 0.4
+		await frames(5)
+		ok(fired == Foes.BOSSES[b].attacks.size() and f.phase == 1, "%s: %d attacks fire, enrages at half health" % [b, fired])
+	p.god = false
+	# Death drops Embers; revisit reclaims
+	m._load_world(1)
+	Game.profile.embers = 500
+	var dungeon: Dungeon = m.world
+	dungeon.current = 2
+	p.take_hit(99999, p.global_position + Vector3.ONE, {"red": true})
+	await frames(330)
+	ok(m.level == 0 and Game.profile.embers == 0 and Game.profile.lost.get("amount", 0) == 500 and p.hp == Game.stats.hp, "death returns to hub, Embers left behind")
+	m._load_world(1)
+	dungeon = m.world
+	var it: Array = dungeon.interactables.filter(func(i: Dictionary) -> bool: return i.label.begins_with("Reclaim"))
+	ok(it.size() == 1 and dungeon.room_at(it[0].pos) == 2, "lost Embers wait in the same room")
+	it[0].fn.call()
+	ok(Game.profile.embers == 500 and Game.profile.lost.is_empty(), "Embers reclaimed")
+	# Disk save
+	Game.save_enabled = true
+	Game.profile.level = 9
+	Game.save_game()
+	Game.profile = Game.new_profile()
+	Game.load_game()
+	ok(Game.profile.level == 9 and Game.profile.embers == 500, "save survives restart")
+	FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE).store_string("{broken")
+	Game.profile = Game.new_profile()
+	Game.load_game()
+	ok(Game.profile.level == 1 and FileAccess.file_exists(Game.SAVE_PATH + ".bad"), "corrupt save is backed up, not fatal")
+	Game.save_enabled = false
+	print("MECHANICS %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))
+	get_tree().quit(1 if fails else 0)

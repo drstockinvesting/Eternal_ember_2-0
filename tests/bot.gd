@@ -1,0 +1,127 @@
+class_name TestBot
+extends Node
+## Plays the game through the public input layer (InputMap actions) - used by balance sims and screenshots.
+
+var skill := 0.75          ## chance to react to a telegraph
+var t := 0.0
+var used := {}
+var _held := {}
+var _decided := {}
+var _stuck := 0.0
+var _last := Vector3.ZERO
+
+
+func press(a: String, time := 0.05) -> void:
+	if _held.has(a): return
+	Input.action_press(a)
+	_held[a] = time
+	used[a] = used.get(a, 0) + 1
+
+
+func _exit_tree() -> void:
+	for a: String in _held: Input.action_release(a)
+	Controls.touch_move = Vector2.ZERO
+
+
+func _physics_process(dt: float) -> void:
+	t += dt
+	for a: String in _held.keys():
+		_held[a] -= dt
+		if _held[a] <= 0.0:
+			Input.action_release(a)
+			_held.erase(a)
+	var p := Game.player
+	if p.state == Player.S.DEAD or not p.control: return
+	var d := Game.main.world as Dungeon
+	if d == null: return
+	var goal := Vector3.INF
+	var foe := p.pick_target(Vector3.ZERO, 40.0)
+	if foe:
+		if p.hp < Game.stats.hp * 0.4 and p.flasks > 0: press("flask")
+		for f in Game.foes:
+			if f.state == Foe.S.ATTACK and f.st > f._atk.wind_r - 0.17 and f.st < f._atk.wind_r and f.global_position.distance_to(p.global_position) < f._atk.max + 3.0:
+				var k := "%s%d" % [f.get_instance_id(), int((t - f.st) * 10)]
+				if not _decided.has(k):
+					_decided[k] = true
+					if randf() < skill: press("guard" if not f._atk.red and randf() < 0.4 else "dodge", 0.12)
+		if p.gauge >= 100.0: press("ember")
+		var gap := p._gap(foe)
+		if gap < 3.2:
+			var r := randf()
+			if r < 0.18: press("light")
+			elif r < 0.21: press("heavy", 0.05)
+			elif r < 0.216: press("heavy", 0.35)
+			elif r < 0.226: press("skill1" if randf() < 0.5 else "skill2")
+			elif r < 0.229: press("swap")
+			elif r < 0.231: press("jump")
+			Controls.touch_move = Vector2.ZERO
+			if foe.state != Foe.S.STUN and gap > 1.6: goal = foe.global_position
+		else: goal = foe.global_position
+	else:
+		goal = _explore(d)
+	if goal != Vector3.INF:
+		var to := goal - p.global_position
+		to.y = 0
+		var l := Game.camera.basis_flat().inverse() * to.normalized()
+		Controls.touch_move = Vector2(l.x, l.z).limit_length(1.0) if to.length() > 0.5 else Vector2.ZERO
+		if p.global_position.distance_to(_last) < 0.02: _stuck += dt
+		else: _stuck = maxf(0.0, _stuck - dt)
+		if _stuck > 0.5:
+			Controls.touch_move = Controls.touch_move.rotated(randf_range(-1.6, 1.6))
+			if randf() < 0.1: press("light")
+			if _stuck > 1.2: _stuck = 0.0
+	_last = p.global_position
+
+
+func _explore(d: Dungeon) -> Vector3:
+	var p := Game.player.global_position
+	for i in d.interactables:
+		if i.label in ["Open chest", "Kindle shrine"] or i.label.begins_with("Reclaim"):
+			if d.room_at(i.pos) == d.current:
+				if i.pos.distance_to(p) < i.r - 0.2:
+					press("interact")
+					return Vector3.INF
+				return i.pos
+	for c in d.get_children():
+		if c is LootDrop and d.room_at(c.global_position) == d.current and Game.profile.bag.size() < Game.BAG_SIZE: return c.global_position
+	# BFS over tiles to the nearest uncleared room (exit last)
+	var start := d.tile_at(p)
+	var q: Array[Vector2i] = [start]
+	var prev := {start: start}
+	var goal := Vector2i(9999, 0)
+	var fallback := goal
+	while not q.is_empty():
+		var c: Vector2i = q.pop_front()
+		var rid: int = d.tiles[c]
+		if rid >= 0 and not d.rooms[rid].cleared and c == d.rooms[rid].center:
+			if d.rooms[rid].type in ["boss", "guardian"]: fallback = c
+			else:
+				goal = c
+				break
+		if rid >= 0 and d.rooms[rid].type in ["boss", "guardian"] and not d.rooms[rid].cleared and fallback.x != 9999: pass
+		for o in DungeonGen.DIRS:
+			var n := c + o
+			if d.tiles.has(n) and not prev.has(n):
+				prev[n] = c
+				q.append(n)
+	if goal.x == 9999: goal = fallback
+	if goal.x == 9999: return Vector3.INF
+	while prev[goal] != start and goal != start: goal = prev[goal]
+	return d.pos(goal)
+
+
+## Dress like a sensible player: equip upgrades, spend everything at the hearth.
+func manage(rest := false) -> void:
+	for it: Dictionary in Game.profile.bag.duplicate():
+		var s: String = it.slot if it.slot != "weapon" else Game._best_weapon_slot(it)
+		if Loot.score(it) > Loot.score(Game.profile.equip.get(s, {})): Game.equip_item(it, s)
+	for it: Dictionary in Game.profile.bag.duplicate(): Game.salvage(it)
+	if rest:
+		while Game.level_up(["str", "vit", "str", "vit", "dex", "end", "flm"][Game.profile.level % 7]): pass
+		while Game.profile.points > 0:
+			var ids := ["edge", "vigor", "wave", "keen", "flow", "hook", "kindle", "focus"].filter(func(i: String) -> bool: return Game.profile.skills.get(i, 0) < 5)
+			if ids.is_empty(): break
+			Game.rank_skill(ids[randi() % ids.size()])
+		for i in 20:
+			for s in ["weapon1", "weapon2", "chest", "helm"]:
+				if Game.profile.equip.has(s) and Game.profile.equip[s].plus < 4: Game.upgrade(Game.profile.equip[s])
