@@ -15,6 +15,7 @@ const PAD := {
 }
 var touch := false            ## true once a touchscreen is in use
 var pad := false
+var _touch_ms := -10000       ## last touch event; browsers and Windows echo touches as real mouse events
 var touch_move := Vector2.ZERO
 var look := Vector2.ZERO      ## accumulated look delta (radians), consumed by the camera each frame
 var gameplay := false:        ## mouse capture + action gating
@@ -57,6 +58,10 @@ func _sync_mouse_actions() -> void:
 		elif not InputMap.action_has_event(m[0], e): InputMap.action_add_event(m[0], e)
 
 
+func touch_held() -> bool:
+	return Game.hud != null and Game.hud.has_touches()
+
+
 func _apply_mouse() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -65,17 +70,20 @@ func _apply_mouse() -> void:
 
 func _input(event: InputEvent) -> void:
 	var was := [touch, pad]
+	if event is InputEventScreenTouch or event is InputEventScreenDrag: _touch_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch:
 		touch = true
 		pad = false
 	elif event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
 		touch = false
 		pad = true
-	elif event is InputEventKey or (event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.relative.length() > 2.0):
+	elif event is InputEventKey or (event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and event.relative.length() > 2.0
+			and not touch_held() and Time.get_ticks_msec() - _touch_ms > 1000):
 		if not OS.has_feature("mobile"):
 			touch = false
 		pad = false
 	if was != [touch, pad]:
+		if was[0] and Game.hud: Game.hud.release_touches()
 		_apply_mouse()
 		_sync_mouse_actions()
 		Game.apply_settings()

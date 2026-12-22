@@ -67,6 +67,9 @@ func _layout() -> void:
 	}
 
 
+func has_touches() -> bool: return not _touches.is_empty()
+
+
 func release_touches() -> void:
 	for f: int in _touches: _release(f)
 	_touches.clear()

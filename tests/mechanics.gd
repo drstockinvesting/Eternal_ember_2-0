@@ -139,6 +139,28 @@ func run() -> void:
 			if f.hp > 9999 - 15 or p.state != Player.S.MOVE: ok(false, "%s %s (state %d)" % [cls, s, p.state])
 	p.god = false
 	ok(true, "all combo strings executed")
+	# Touch must survive the mouse events browsers and Windows send alongside it
+	Controls.gameplay = true
+	var td := InputEventScreenTouch.new()
+	td.index = 0
+	td.position = Vector2(200, 500)
+	td.pressed = true
+	Controls._input(td)
+	Game.hud._input(td)
+	var mm := InputEventMouseMotion.new()
+	mm.relative = Vector2(30, 0)
+	Controls._touch_ms = -10000
+	Controls._input(mm)
+	ok(Controls.touch, "mouse echo ignored while a finger is down")
+	var tu: InputEventScreenTouch = td.duplicate()
+	tu.pressed = false
+	Controls._input(tu)
+	Game.hud._input(tu)
+	Controls._input(mm)
+	ok(Controls.touch, "mouse echo ignored right after a tap")
+	Controls._touch_ms = -10000
+	Controls._input(mm)
+	ok(not Controls.touch, "a real mouse still takes over")
 	# Skills
 	for id: String in Skills.ACTIVE:
 		Game.profile.skills[id] = 5

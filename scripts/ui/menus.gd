@@ -225,6 +225,8 @@ func _controls() -> void:
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 9)
 	sc.add_child(g)
+	var icons := {"Light": "Big sword", "Heavy": "Broad blade", "Launcher": "Hold Heavy", "Stinger": "Toward + Heavy", "Plunge": "Heavy in the air", "Dodge": "Double arrow", "Guard": "Shield",
+		"Swap": "Two arrows", "Skills": "Blue buttons", "Ember": "Flame", "Flask": "Flask"}
 	for r: Array in [
 		["Light", "J / LMB / X", "Fast string. Tap, or hold to keep swinging."],
 		["Heavy", "K / RMB / Y", "Tap in a string to branch: L-H sweep, LL-H launcher, LLL-H ground slam."],
@@ -240,7 +242,7 @@ func _controls() -> void:
 		["Flask", "F / D-pad up", "Heals 45%. Refilled at the Hearth, at shrines and by slaying elites."],
 		["Death", "", "Your Embers stay where you fell. Reclaim them, or lose them if you fall again."]]:
 		g.add_child(Ui.label(r[0], 21, Color("f3c98b"), Ui.bold))
-		g.add_child(Ui.label(r[1], 18, Ui.DIM))
+		g.add_child(Ui.label(icons.get(r[0], "") if Controls.touch else r[1], 18, Ui.DIM))
 		g.add_child(Ui.wrap(r[2], 19, Ui.TEXT))
 
 
