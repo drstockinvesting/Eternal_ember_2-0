@@ -9,7 +9,7 @@ var theme := {}
 var rng := RandomNumberGenerator.new()
 var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
-var stairs := {}                            # "down" / "up" -> Transform3D at the foot of the flight on this floor, -Z leads along it
+var stairs := {}                            # "down" / "up" -> Transform3D where the flight leaves this floor, -Z leads along it
 var body := StaticBody3D.new()               # walls + floor: blocks everything incl. the camera
 var props := StaticBody3D.new()              # furniture: blocks bodies, never the camera
 var _walls := {}                            # [tile, dir] -> [kind, Transform3D], batched on flush
@@ -19,7 +19,6 @@ var _pit := Rect2()                         # stairwell opening in the floor sla
 var _pit_tiles: Array[Vector2i] = []
 var _stair_tiles: Array[Vector2i] = []
 var _arches := {}                            # [tile, dir] of the wall panels that stairs replace with an archway
-var _roof: MeshInstance3D                    # over the room behind the upper archway, hidden while the camera is behind it
 var _lid: Node3D                           # floor lying over a stairwell that has not opened yet
 var _cull_t := 0.0
 var _hero_light := OmniLight3D.new()
@@ -170,7 +169,7 @@ func _floor_slab(r: Rect2) -> void:
 
 
 # --- stairs ---------------------------------------------------------------------------------
-const STAIR_RUN := {"down": 8.0, "up": 5.4}
+const STAIR_RUN := {"down": 8.0, "up": 0.0}      # how far a flight reaches into the room
 
 ## Reserves room for a flight that ends at the wall on side d of edge tile t. Call before build_tiles().
 func plan_stairs(kind: String, t: Vector2i, d: Vector2i) -> void:
@@ -261,19 +260,24 @@ func open_stairs(kind: String) -> void:
 			node.add_child(f)
 			f.position = p + Vector3.UP * 1.3
 	else:
-		l.light_energy = 3.0
-		l.position = Vector3(0, 3.4, -3.6)
-		_ramp(xf, Vector3(0, -0.02, 0.45), Vector3(0, 2.0, -3.5))
-		box(Vector3(3.2, 0.5, 3.4), xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.75, -5.2)))
-		_passage(xf * Transform3D(Basis.IDENTITY, Vector3(0, 2.0, -4.7)))
-		_far_room(node, Vector3(0, 2.0, -9.8), 1.5)
-		_roof = MeshInstance3D.new()
-		_roof.mesh = Art.mesh("floor_flag")
-		_roof.material_override = Art.material("world", Color(theme.tint.r, theme.tint.g, theme.tint.b) * 0.4, Color.BLACK, {"moss": theme.moss, "wet": 0.0})
-		_roof.transform = Transform3D(Basis.from_scale(Vector3(1.125, 1.0, 1.275)), Vector3(0, 5.0, -7.25))
-		node.add_child(_roof)
-		# Far taller than the stone, so nobody hops from the top step over the room wall.
-		for k: float in [-1.0, 1.0]: box(Vector3(0.5, 12.0, 5.4), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.85, 6.0, -2.6)), props)
+		l.light_energy = 3.5
+		l.light_specular = 0.0          # or it glints in the joints on the far side of the wall
+		l.position = Vector3(0, 2.7, -2.0)
+		_mounted_torch(node, Vector3(0, 2.95, -7.6))
+		var dark := StandardMaterial3D.new()
+		dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dark.albedo_color = theme.fog
+		dark.disable_fog = true
+		_stair_part(node, "stairs_up_shell", Vector3.ZERO).material_override = dark
+		# Part of the wall for the camera too, unlike the way down: it never looks into the stairwell from behind or above.
+		for k: float in [-1.0, 1.0]:
+			box(Vector3(0.85, 5, 1), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.575, 2.5, 0)), body)
+			box(Vector3(0.5, 5, 7.6), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.95, 2.5, -4.2)), body)
+		box(Vector3(2.3, 2.05, 1), xf * Transform3D(Basis.IDENTITY, Vector3(0, 3.975, 0)), body)
+		box(Vector3(4.4, 0.5, 7.6), xf * Transform3D(Basis.IDENTITY, Vector3(0, 4.85, -4.2)), body)
+		box(Vector3(4.4, 5, 0.5), xf * Transform3D(Basis.IDENTITY, Vector3(0, 2.5, -7.95)), body)
+		_ramp(xf, Vector3(0, -0.02, -0.45), Vector3(0, 2.5, -5.4))
+		box(Vector3(3.4, 0.5, 2.5), xf * Transform3D(Basis.IDENTITY, Vector3(0, 2.25, -6.6)))
 
 
 ## Collision of an archway whose sill is at the origin: jambs, lintel, and a stop just inside the room beyond.
@@ -286,16 +290,13 @@ func _passage(xf: Transform3D) -> void:
 
 ## Furnishes the room seen through an archway. p = foot of its back wall, w = how far from the middle things may stand.
 func _far_room(node: Node3D, p: Vector3, w: float) -> void:
-	for a: Array in [["torch_mounted", Vector3(-w * 0.45, 1.5, 0.1), 0.0], ["torch_mounted", Vector3(w * 0.45, 1.5, 0.1), 0.0], ["barrel_large", Vector3(-w, 0, 0.9), 0.4], ["crates_stacked", Vector3(w, 0, 1.0), -0.3]]:
+	for k: float in [-1.0, 1.0]: _mounted_torch(node, p + Vector3(k * w * 0.45, 1.5, 0.1))
+	for a: Array in [["barrel_large", Vector3(-w, 0, 0.9), 0.4], ["crates_stacked", Vector3(w, 0, 1.0), -0.3]]:
 		var m := MeshInstance3D.new()
 		m.mesh = Art.mesh(a[0])
 		m.material_override = Art.material("prop", theme.tint)
-		m.transform = Transform3D(Basis(Vector3.UP, a[2]) * (0.7 if a[0] != "torch_mounted" else 1.0), p + a[1])
+		m.transform = Transform3D(Basis(Vector3.UP, a[2]) * 0.7, p + a[1])
 		node.add_child(m)
-		if a[0] == "torch_mounted":
-			var f := Game.fx.flame(1.0, theme.torch)
-			node.add_child(f)
-			f.position = m.position + Vector3(0, 0.55, 0.42)
 	var l := OmniLight3D.new()
 	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.55 if theme.torch.r < 0.9 else 0.2)
 	l.light_energy = 4.0
@@ -304,13 +305,25 @@ func _far_room(node: Node3D, p: Vector3, w: float) -> void:
 	node.add_child(l)
 
 
-func _stair_part(to: Node3D, id: String, p: Vector3, size := 1.0) -> void:
+func _mounted_torch(node: Node3D, p: Vector3) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Art.mesh("torch_mounted")
+	m.material_override = Art.material("prop", theme.tint)
+	m.position = p
+	node.add_child(m)
+	var f := Game.fx.flame(1.0, theme.torch)
+	node.add_child(f)
+	f.position = p + Vector3(0, 0.55, 0.42)
+
+
+func _stair_part(to: Node3D, id: String, p: Vector3, size := 1.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = Art.mesh(id)
 	m.material_override = _stone()
 	m.position = p
 	m.scale = Vector3.ONE * size
 	to.add_child(m)
+	return m
 
 
 ## Smooth slope under the steps, from a (near) to b (far along -Z).
@@ -409,7 +422,6 @@ func on_break(_p: Vector3) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(Game.player): _hero_light.position = Game.player.get_global_transform_interpolated().origin + Vector3(0, 3.4, 0.6)
-	if _roof and Game.camera: _roof.visible = (_roof.get_parent() as Node3D).to_local(Game.camera.cam.global_position).z > -4.5
 	_cull_t -= dt
 	if _cull_t > 0.0 or not is_instance_valid(Game.player): return
 	_cull_t = 0.25

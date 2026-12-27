@@ -36,13 +36,12 @@ func build(lvl: int, seed_v: int) -> void:
 	rng.seed = seed_v + 99
 	theme = Foes.theme(lvl)
 	setup_environment()
-	var back: Vector2i = (rooms[0].cell - rooms[rooms[0].links[0]].cell).clampi(-1, 1)      # arrive facing the way on
-	_plan_flight("up", rooms[0], back)
-	_plan_flight("down", rooms[layout.exit], Vector2i.UP)
+	_plan_way_up(rooms[0])
+	_plan_way_down(rooms[layout.exit])
 	build_tiles()
 	open_stairs("up")
 	seal_stairs()
-	add_interactable(stairs.up * Vector3(0, 1.0, -2.6), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 3.9)
+	add_interactable(stairs.up * Vector3(0, 0, -2.5), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 5.0)
 	for r in rooms:
 		r["cleared"] = r.type in ["start", "treasure", "shrine"]
 		_decorate(r)
@@ -56,16 +55,29 @@ func center(r: Dictionary) -> Vector3:
 	return Vector3((r.rect.position.x + r.rect.size.x * 0.5) * T, 0, (r.rect.position.y + r.rect.size.y * 0.5) * T)
 
 
-## Stairs stand in the middle of a wall without a doorway, the preferred side first. A room with four doorways gets them beside one.
-func _plan_flight(kind: String, r: Dictionary, prefer: Vector2i) -> void:
+## The archway the hero has come in by, with its stairs behind the wall. Opposite a doorway if possible, so the way on lies ahead.
+func _plan_way_up(r: Dictionary) -> void:
+	var free: Array[Vector2i] = []
+	for d: Vector2i in DungeonGen.DIRS:
+		if not tiles.has(_edge(r.rect, r.center, d) + d): free.append(d)
+	for d in free:
+		if -d not in free:
+			plan_stairs("up", _edge(r.rect, r.center, d), d)
+			return
+	var d: Vector2i = Vector2i.DOWN if free.is_empty() else free[0]
+	plan_stairs("up", _edge(r.rect, r.center + (Vector2i.RIGHT * 2 if free.is_empty() else Vector2i.ZERO), d), d)
+
+
+## Stairs stand in the middle of a wall without a doorway, the far side first. A room with four doorways gets them beside one.
+func _plan_way_down(r: Dictionary) -> void:
 	var rect: Rect2i = r.rect
 	var c: Vector2i = r.center
-	for d: Vector2i in [prefer, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 		var t := _edge(rect, c, d)
 		if not tiles.has(t + d):
-			plan_stairs(kind, t, d)
+			plan_stairs("down", t, d)
 			return
-	plan_stairs(kind, _edge(rect, c + Vector2i.RIGHT * 2, Vector2i.DOWN), Vector2i.DOWN)
+	plan_stairs("down", _edge(rect, c + Vector2i.RIGHT * 2, Vector2i.DOWN), Vector2i.DOWN)
 
 
 func _edge(rect: Rect2i, c: Vector2i, d: Vector2i) -> Vector2i:

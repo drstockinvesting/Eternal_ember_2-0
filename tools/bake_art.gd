@@ -475,7 +475,7 @@ func pier(id: String, layer: int, r: float, h: float) -> void:
 
 
 # --- stairs --------------------------------------------------------------------------------
-## Both flights start at the origin and run toward -Z, 3.2 m wide between parapets. World.add_stairs() holds the matching collision.
+## Both run toward -Z: down from the origin, through the room's floor; up from the wall line, behind the wall. World.open_stairs() holds the matching collision.
 func stairs() -> void:
 	for e: Array in [["ashlar", ASHLAR], ["brick", BRICK], ["rock", ROCK]]:
 		stairs_down("stairs_down_" + e[0], e[1])
@@ -493,8 +493,8 @@ func slab(s: Soup, a: Vector3, b: Vector3, c: Vector3, d: Vector3, nu: int, nv: 
 
 
 ## Wall looking along +Z with a real arched opening, the passage through it and a room beyond.
-## face(x, y) -> z of the wall. Nothing faces -Z, so all of it vanishes for a camera behind it (see stairs_up).
-func archway(s: Soup, half: float, top: float, sill: float, spring: float, face: Callable, inner: float, room: Vector3, layer: int) -> void:
+## face(x, y) -> z of the wall. Nothing faces -Z, so all of it vanishes for a camera behind it, unless solid.
+func archway(s: Soup, half: float, top: float, sill: float, spring: float, face: Callable, inner: float, room: Vector3, layer: int, solid := false) -> void:
 	const R := 1.15
 	const N := 44
 	var corner := atan2(top - spring, half)
@@ -517,6 +517,10 @@ func archway(s: Soup, half: float, top: float, sill: float, spring: float, face:
 	patch(s, N, 5, func(u: float, v: float) -> Vector3:
 		var q: Vector2 = rim.call(u)[0]
 		return Vector3(q.x, q.y, lerpf(face.call(q.x, q.y) + 0.1, inner, v)), layer, 0.85)
+	if solid: patch(s, N, 6, func(u: float, v: float) -> Vector3:
+		var e: Array = rim.call(1.0 - u)
+		var q: Vector2 = (e[1] as Vector2).lerp(e[0], v)
+		return Vector3(q.x, q.y, inner), layer)
 	var z0: float = face.call(0.0, sill) + 0.1
 	slab(s, Vector3(-R, sill, inner), Vector3(R, sill, inner), Vector3(R, sill, z0), Vector3(-R, sill, z0), 6, 3, FLAG, 0.03, 0.95)
 	var w := room.x
@@ -561,40 +565,38 @@ func stairs_down(id: String, layer: int) -> void:
 	save(out, id)
 
 
+## A flight behind the room's wall: from inside one sees an archway, flush with the wall, and the steps climbing away through it.
 func stairs_up(id: String, layer: int) -> void:
-	const N := 8
+	const N := 10
 	const RISE := 0.25
 	const RUN := 0.5
-	const W := 1.6
-	const Z := -4.7                  # face of the gatehouse
+	const W := 1.7
+	const FOOT := -0.9
+	const D := N * RISE
+	const BACK := -7.7
+	const H := 4.6
 	var s := Soup.new()
 	for i in N:
-		var z := -i * RUN
+		var z := FOOT - i * RUN
 		var y := (i + 1) * RISE
-		slab(s, Vector3(-W, y, z), Vector3(W, y, z), Vector3(W, y - RISE, z), Vector3(-W, y - RISE, z), 6, 1, layer, 0.0, 0.8)
-		slab(s, Vector3(-W, y, z - RUN), Vector3(W, y, z - RUN), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, FLAG, 0.03, 1.12)
-	slab(s, Vector3(-W, 2, Z + 0.1), Vector3(W, 2, Z + 0.1), Vector3(W, 2, -4), Vector3(-W, 2, -4), 6, 2, FLAG, 0.03)
-	for k: float in [-1.0, 1.0]:
-		var l := k * W if k > 0 else -W - 0.45
-		var lo := Vector3(l, 0.6, 0.15)
-		var hi := Vector3(l, 2.6, -4.0)
-		var end := Vector3(l, 2.6, Z)
-		var w := Vector3(0.45, 0, 0)
-		slab(s, hi, hi + w, lo + w, lo, 1, 12, layer, 0.0, 1.15)
-		slab(s, end, end + w, hi + w, hi, 1, 2, layer, 0.0, 1.15)
-		slab(s, lo, lo + w, Vector3(l + 0.45, 0, 0.15), Vector3(l, 0, 0.15), 1, 2, layer, 0.0)
-		for q: Array in [[lo, hi, 12], [hi, end, 2]]:
-			var g := Vector3(1, 0, 1)
-			slab(s, q[1], q[0], q[0] * g, q[1] * g, q[2], 8, layer, 0.05)                                  # faces -X
-			slab(s, q[0] + w, q[1] + w, q[1] * g + w, q[0] * g + w, q[2], 8, layer, 0.05)                    # faces +X
-	const H := 5.0
-	const B := 2.25
-	const BACK := -9.8
-	archway(s, B, H, 2.0, 3.2, func(_x: float, _y: float) -> float: return Z, Z - 1.2, Vector3(B - 0.05, 2.7, Z - 1.2 - BACK), layer)
-	slab(s, Vector3(-B, 2, Z), Vector3(B, 2, Z), Vector3(B, 0, Z), Vector3(-B, 0, Z), 8, 4, layer, 0.0)
-	slab(s, Vector3(-B, H, BACK), Vector3(-B, H, Z), Vector3(-B, 0, Z), Vector3(-B, 0, BACK), 12, 14, layer, 0.05)
-	slab(s, Vector3(B, H, Z), Vector3(B, H, BACK), Vector3(B, 0, BACK), Vector3(B, 0, Z), 12, 14, layer, 0.05)
-	# No roof or back: seen from behind the gatehouse vanishes, so the camera can look through it at an arriving hero.
+		slab(s, Vector3(-W, y, z), Vector3(W, y, z), Vector3(W, y - RISE, z), Vector3(-W, y - RISE, z), 6, 1, layer, 0.0, 1.0)
+		slab(s, Vector3(-W, y, z - RUN), Vector3(W, y, z - RUN), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, FLAG, 0.03, 1.15)
+	slab(s, Vector3(-W, D, BACK), Vector3(W, D, BACK), Vector3(W, D, FOOT - N * RUN), Vector3(-W, D, FOOT - N * RUN), 6, 3, FLAG, 0.03)
+	var face := func(_x: float, y: float) -> float: return 0.36 + 0.17 * (1.0 - smoothstep(0.42, 0.56, y)) + 0.16 * smoothstep(3.42, 3.52, y)
+	archway(s, 2.0, 4.0, 0.0, 1.8, face, -0.5, Vector3(W, H, -0.5 - BACK), layer, true)
+	slab(s, Vector3(W, H, -0.5), Vector3(-W, H, -0.5), Vector3(-W, 4, -0.5), Vector3(W, 4, -0.5), 4, 1, layer, 0.0)
+	slab(s, Vector3(-2, 4, -0.5), Vector3(2, 4, -0.5), Vector3(2, 4, 0.52), Vector3(-2, 4, 0.52), 8, 1, layer, 0.0, 0.42)
 	var out := ArrayMesh.new()
 	emit(out, s, occluder([s]), 1.1, true)
 	save(out, id)
+	# Outside of the stairwell, drawn in the colour of the dark: nothing of the lit steps shows over the room's wall.
+	s = Soup.new()
+	const O := W + 0.05
+	const T := H + 0.05
+	slab(s, Vector3(-O, T, BACK), Vector3(O, T, BACK), Vector3(O, T, -0.5), Vector3(-O, T, -0.5), 1, 1, layer, 0.0, 0.0)
+	slab(s, Vector3(-O, T, -0.5), Vector3(O, T, -0.5), Vector3(O, 4, -0.5), Vector3(-O, 4, -0.5), 1, 1, layer, 0.0, 0.0)
+	slab(s, Vector3(-O, T, BACK), Vector3(-O, T, -0.5), Vector3(-O, 0, -0.5), Vector3(-O, 0, BACK), 1, 1, layer, 0.0, 0.0)
+	slab(s, Vector3(O, T, -0.5), Vector3(O, T, BACK), Vector3(O, 0, BACK), Vector3(O, 0, -0.5), 1, 1, layer, 0.0, 0.0)
+	out = ArrayMesh.new()
+	emit(out, s, null, 1.0, false)
+	save(out, "stairs_up_shell")
