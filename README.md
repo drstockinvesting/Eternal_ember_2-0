@@ -51,6 +51,7 @@ The simulation is the balance tool. It prints clear times, damage taken and deat
 
 Presets are in `export_presets.cfg`; install the matching export templates first.
 
+- **Browser:** `tools/build_web.sh` builds `build/web-site`, a loader page plus the game split into parts under 32 MB.
 - **Android:** `tools/setup_android_export.sh` then `godot --headless --export-debug Android build/EternalEmber.apk`. This is debug-signed for sideloading. The Play Store needs your own release key and an AAB (Gradle) build.
 - **iOS:** needs a Mac with Xcode and an Apple Developer team ID in the preset.
 - **macOS / Windows / Linux / Web:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
