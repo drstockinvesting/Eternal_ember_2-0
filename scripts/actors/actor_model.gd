@@ -70,8 +70,8 @@ static func _eyes() -> Material:
 		_eye_mat = StandardMaterial3D.new()
 		_eye_mat.albedo_color = Color.BLACK
 		_eye_mat.emission_enabled = true
-		_eye_mat.emission = Color(1.0, 0.32, 0.06)
-		_eye_mat.emission_energy_multiplier = 3.5
+		_eye_mat.emission = Color(1.0, 0.2, 0.02)
+		_eye_mat.emission_energy_multiplier = 1.8
 	return _eye_mat
 
 

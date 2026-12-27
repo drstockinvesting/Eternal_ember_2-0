@@ -33,19 +33,18 @@ void fragment() {
 	// Large-scale variation hides tiling: grime gathers low on walls, dirt and growth creep over joints.
 	float floorness = smoothstep(0.6, 0.9, v_up.y);
 	vec2 muv = mix(v_world.xy + v_world.zz, v_world.xz, floorness);
-	vec3 m = texture(albedo_tex, vec3(muv * 0.043, 9.0)).rgb;
-	float macro = clamp(dot(m, vec3(4.2)) - 0.45, 0.0, 1.0);
-	a *= 0.62 + 0.62 * macro;
+	float macro = texture(normal_tex, vec3(muv * 0.043, 10.0)).b;
+	a *= 0.72 + 0.5 * macro;
 #ifndef LOW
 	// Dirt drifts over the flagstones and settles in the joints instead of stopping at tile edges.
-	float drift = floorness * smoothstep(0.5, 0.78, texture(albedo_tex, vec3(v_world.zx * 0.027 + 0.37, 9.0)).g * 1.9 + (0.36 - a.g) * 0.9);
+	float drift = floorness * smoothstep(0.56, 0.74, texture(normal_tex, vec3(v_world.zx * 0.031 + 0.37, 10.0)).b + (0.1 - a.g) * 0.9);
 	a = mix(a, texture(albedo_tex, vec3(v_world.xz * 0.3, 3.0)).rgb, drift);
 	n = mix(n, vec3(0.5, 0.5, 0.93), drift * 0.7);
 #endif
 	float low = 1.0 - smoothstep(0.0, 1.5, v_world.y);
 	a *= 1.0 - 0.5 * low * (1.0 - floorness);
-	float g = smoothstep(0.62, 0.36, macro + (n.b - 0.7) * -0.6) * max(low, floorness * 0.6) * moss.a;
-	a = mix(a, moss.rgb * (0.5 + n.b * 0.8), g);
+	float g = smoothstep(0.36, 0.14, macro + (n.b - 0.7) * -0.6) * max(low, floorness * 0.55) * moss.a;
+	a = mix(a, moss.rgb * (0.3 + dot(a, vec3(2.2))), g);
 	float pool = wet * floorness * smoothstep(0.42, 0.2, macro);
 	a *= 1.0 - 0.55 * pool;
 	n = mix(n, vec3(0.5, 0.5, 0.1), pool * 0.9);

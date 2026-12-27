@@ -11,6 +11,7 @@ var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
 var body := StaticBody3D.new()               # walls + floor: blocks everything incl. the camera
 var props := StaticBody3D.new()              # furniture: blocks bodies, never the camera
+var _walls := {}                            # [tile, dir] -> [kind, Transform3D], batched on flush
 var _batches := {}                          # chunk -> mesh name -> [Transform3D]
 var _chunks := {}
 var _cull_t := 0.0
@@ -59,12 +60,12 @@ func setup_environment() -> void:
 	env.background_color = theme.fog
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = theme.ambient
-	env.ambient_light_energy = 0.42
+	env.ambient_light_energy = 0.7 if high else 1.0
 	# A dim painted sky exists only to give metal and wet stone something to reflect.
 	var sky := ProceduralSkyMaterial.new()
 	sky.sky_top_color = theme.sun.lerp(Color(0.6, 0.6, 0.6), 0.6) * 0.55
-	sky.sky_horizon_color = theme.torch * 0.3
-	sky.ground_horizon_color = theme.torch * 0.22
+	sky.sky_horizon_color = theme.torch.lerp(Color(0.8, 0.7, 0.6), 0.5) * 0.3
+	sky.ground_horizon_color = theme.torch.lerp(Color(0.8, 0.7, 0.6), 0.5) * 0.22
 	sky.ground_bottom_color = theme.fog
 	sky.sun_angle_max = 0.0
 	env.sky = Sky.new()
@@ -74,8 +75,8 @@ func setup_environment() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = theme.fog
-	env.fog_depth_begin = 11.0
-	env.fog_depth_end = 40.0
+	env.fog_depth_begin = 15.0
+	env.fog_depth_end = 46.0
 	env.fog_density = 1.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.25
@@ -93,7 +94,7 @@ func setup_environment() -> void:
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = theme.sun
-	sun.light_energy = 0.42
+	sun.light_energy = 0.55
 	sun.rotation_degrees = Vector3(-58, 38, 0)
 	sun.shadow_enabled = high
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -102,8 +103,8 @@ func setup_environment() -> void:
 	add_child(sun)
 	# Soft warm pool around the hero: the fight always reads, the room beyond stays dark.
 	_hero_light.light_color = Color(1.0, 0.8, 0.6)
-	_hero_light.light_energy = 1.6
-	_hero_light.omni_range = 9.0
+	_hero_light.light_energy = 1.7
+	_hero_light.omni_range = 11.0
 	_hero_light.omni_attenuation = 1.0
 	_hero_light.light_specular = 0.6
 	_hero_light.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -137,7 +138,7 @@ func build_tiles() -> void:
 			if d == Vector2i.DOWN or d == Vector2i.RIGHT: yaw += PI
 			var r := rng.randf()
 			var kind := "rib" if posmod(t.x + t.y, 3) == 0 else ("plain" if r < 0.6 else ("niche" if r < 0.86 else "ruin"))
-			batch("wall_%s_%s" % [theme.wall, kind], t, Transform3D(Basis(Vector3.UP, yaw), p))
+			_walls[[t, d]] = [kind, Transform3D(Basis(Vector3.UP, yaw), p)]
 			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			corners[t + c] = true
@@ -151,6 +152,8 @@ func build_tiles() -> void:
 
 
 func flush() -> void:
+	for k: Array in _walls: batch("wall_%s_%s" % [theme.wall, _walls[k][0]], k[0], _walls[k][1])
+	_walls.clear()
 	for c: Vector2i in _batches:
 		var node := Node3D.new()
 		add_child(node)
@@ -171,8 +174,19 @@ func flush() -> void:
 	_batches.clear()
 
 
+## Fixtures need a flat panel behind them, never a niche, buttress or broken wall.
+func _flat(t: Vector2i, d: Vector2i) -> void:
+	if _walls.has([t, d]): _walls[[t, d]][0] = "plain"
+
+
+func banner(id: String, t: Vector2i, d: Vector2i) -> void:
+	_flat(t, d)
+	batch(id, t, Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), pos(t) + Vector3(d.x, 0, d.y) * (T * 0.5 - 0.14)))
+
+
 ## A wall torch facing into the room from tile edge direction d.
 func torch(t: Vector2i, d: Vector2i, light: bool) -> void:
+	_flat(t, d)
 	var p := pos(t) + Vector3(d.x, 0, d.y) * (T * 0.5 - 0.5) + Vector3.UP * 2.1
 	var yaw := atan2(-d.x, -d.y)
 	batch("torch_mounted", t, Transform3D(Basis(Vector3.UP, yaw), p))
@@ -181,9 +195,9 @@ func torch(t: Vector2i, d: Vector2i, light: bool) -> void:
 	f.position = p + Vector3(-d.x, 0, -d.y) * 0.42 + Vector3.UP * 0.55
 	if light:
 		var l := OmniLight3D.new()
-		l.light_color = theme.torch
+		l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.55 if theme.torch.r < 0.9 else 0.2)     # vivid flame, believable light
 		l.light_energy = 6.0
-		l.omni_range = 13.0
+		l.omni_range = 15.0
 		l.omni_attenuation = 1.2
 		l.position = f.position + Vector3(-d.x, 0.3, -d.y) * 0.8
 		add_child(l)

@@ -5,9 +5,13 @@ extends SceneTree
 ## box-projected UVs in metres and tangents. Characters lose the oversized toy head.
 
 enum { ASHLAR, BRICK, FLAG, DIRT, WOOD, METAL, LEATHER, CLOTH, BONE, ROCK }
-const SCALE: Array[float] = [0.25, 0.25, 0.25, 0.3, 0.45, 0.55, 0.9, 1.1, 0.7, 0.25]   # UV per metre
+const SCALE: Array[float] = [0.25, 0.25, 0.25, 0.3, 0.45, 0.8, 0.9, 2.2, 0.7, 0.25]   # UV per metre
 const OUT := "res://assets/baked/"
-const SKULL := {"Knight": 0.72, "Barbarian": 0.66, "Mage": 0.68, "Rogue_Hooded": 0.68, "Skeleton_Minion": 0.72, "Skeleton_Warrior": 0.74, "Skeleton_Rogue": 0.72, "Skeleton_Mage": 0.72}
+const SKULL := {"Knight": 0.66, "Barbarian": 0.62, "Mage": 0.64, "Rogue_Hooded": 0.64, "Skeleton_Minion": 0.64, "Skeleton_Warrior": 0.66, "Skeleton_Rogue": 0.65, "Skeleton_Mage": 0.65}
+## Limb stretch along each bone. Meshes, rest pose, skin and every animation are rebuilt to match.
+const LIMB := {"upperleg.l": 1.75, "upperleg.r": 1.75, "lowerleg.l": 1.75, "lowerleg.r": 1.75, "upperarm.l": 1.18, "upperarm.r": 1.18, "lowerarm.l": 1.18, "lowerarm.r": 1.18, "spine": 1.12}
+const GIRTH := {"hips": 0.84, "spine": 0.82, "chest": 0.88, "upperleg": 0.86, "lowerleg": 0.84, "foot": 0.88, "toes": 0.88}
+var hip_k := 1.0
 var atlas := {}
 var rays: Array[Vector3] = []
 var log_n := 0
@@ -65,14 +69,14 @@ func grade(c: Color, layer: int, set_name: String) -> Color:
 	var o := c
 	match layer:
 		METAL:
-			if c.s > 0.5: o = Color(0.78, 0.55, 0.26)                         # gold
+			if c.s > 0.5: o = Color(0.66, 0.48, 0.25)                         # gold
 			elif c.v < 0.24: o = Color(0.2, 0.19, 0.19)
-			else: o = Color(0.6, 0.6, 0.62).lerp(c, 0.3) * (0.92 if set_name == "hero" else 0.78 if set_name == "skeleton" else 0.98)
+			else: o = Color(0.54, 0.54, 0.56).lerp(c, 0.25) * (0.92 if set_name == "hero" else 0.78 if set_name == "skeleton" else 0.98 if set_name == "weapon" else 0.6)
 		LEATHER: o = Color.from_hsv(0.062, 0.44, lerpf(0.2, 0.42, clampf(c.v, 0, 1)))
-		WOOD: o = Color.from_hsv(0.075, 0.42, lerpf(0.22, 0.5, c.v))
+		WOOD: o = Color.from_hsv(0.08, 0.34, lerpf(0.32, 0.62, c.v))
 		BONE:
-			if set_name == "hero": o = Color(0.72, 0.52, 0.42) * (0.6 + 0.4 * c.v)
-			else: o = Color(0.62, 0.56, 0.45) * (0.55 + 0.45 * c.v)
+			if set_name == "hero": o = Color(0.6, 0.47, 0.4) * (0.6 + 0.4 * c.v)
+			else: o = Color(0.6, 0.56, 0.49) * (0.55 + 0.45 * c.v)
 		CLOTH: o = Color.from_hsv(c.h, minf(c.s * 0.78, 0.72), c.v * (0.52 if c.s > 0.3 else 0.62))
 		ROCK: return Color(0.5, 0.5, 0.5)
 	return Color(clampf(o.r, 0.02, 1), clampf(o.g, 0.02, 1), clampf(o.b, 0.02, 1))
@@ -240,6 +244,18 @@ func character(id: String) -> void:
 		if bn < 0: bn = skel.find_bone(skin.get_bind_name(i))
 		binds[bn] = i
 		if skel.get_bone_name(bn) == "head": head_b = i
+	# Old skin space -> stretched skin space, per bind.
+	var old_bind := []
+	for i in skin.get_bind_count(): old_bind.append(skin.get_bind_pose(i))
+	restretch(skel)
+	skin = skin.duplicate()
+	var warp := []
+	var bone_of := {}
+	for bn: int in binds: bone_of[binds[bn]] = bn
+	for i in skin.get_bind_count():
+		var g := skel.get_bone_global_rest(bone_of[i])
+		warp.append(g * Transform3D(Basis.from_scale(Vector3(GIRTH.get(skel.get_bone_name(bone_of[i]).get_slice(".", 0), 1.0), LIMB.get(skel.get_bone_name(bone_of[i]), 1.0), GIRTH.get(skel.get_bone_name(bone_of[i]).get_slice(".", 0), 1.0))), Vector3.ZERO) * old_bind[i])
+		skin.set_bind_pose(i, g.affine_inverse())
 	var neck := skin.get_bind_pose(head_b).affine_inverse().origin
 	var body := Soup.new()
 	var parts := {"helmet": Soup.new(), "cape": Soup.new(), "glow": Soup.new()}
@@ -252,7 +268,7 @@ func character(id: String) -> void:
 			if at == null or at.bone_name.begins_with("handslot"): continue
 			rigid = binds.get(skel.find_bone(at.bone_name), -1)
 			if rigid < 0: continue
-			xf = skin.get_bind_pose(rigid).affine_inverse() * m.transform
+			xf = (old_bind[rigid] as Transform3D).affine_inverse() * m.transform
 			if set_name == "hero": part = "helmet" if at.bone_name == "head" else "cape"
 		for k in m.mesh.get_surface_count():
 			var mat := m.get_active_material(k) as BaseMaterial3D
@@ -267,8 +283,18 @@ func character(id: String) -> void:
 			if tex == null: tex = load("res://assets/characters/skeleton_texture.png")
 			to_soup(m.mesh, k, xf, tex, set_name, id, dst, bones)
 	var all := [body, parts.helmet, parts.cape, parts.glow]
-	for s: Soup in all:                       # adult proportions: shrink the head around the neck joint
+	for s: Soup in all:                       # adult proportions: longer limbs, then shrink the head around the neck joint
 		for i in s.v.size():
+			var p := Vector3.ZERO
+			var nn := Vector3.ZERO
+			for j in 4:
+				var wj: float = s.b[i][1][j]
+				if wj <= 0.0: continue
+				var x: Transform3D = warp[s.b[i][0][j]]
+				p += x * s.v[i] * wj
+				nn += x.basis.inverse().transposed() * s.n[i] * wj
+			s.v[i] = p
+			s.n[i] = nn.normalized()
 			var w := 0.0
 			for j in 4:
 				if s.b[i][0][j] == head_b: w += s.b[i][1][j]
@@ -285,12 +311,12 @@ func character(id: String) -> void:
 	for m: MeshInstance3D in list: m.free()
 	for at in skel.find_children("*", "BoneAttachment3D", true, false): at.free()
 	var ap := root.find_children("*", "AnimationPlayer", true, false)
-	if id == "Skeleton_Minion": ResourceSaver.save((ap[0] as AnimationPlayer).get_animation_library("").duplicate(true), OUT + "animations.res", ResourceSaver.FLAG_COMPRESS)
+	if id == "Skeleton_Minion": ResourceSaver.save(stretch_anims((ap[0] as AnimationPlayer).get_animation_library("").duplicate(true), skel), OUT + "animations.res", ResourceSaver.FLAG_COMPRESS)
 	for x in ap: x.free()
 	var mi := MeshInstance3D.new()
 	mi.name = "Body"
 	mi.mesh = load(OUT + id + ".res")
-	mi.skin = skin.duplicate()
+	mi.skin = skin
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
 	own(root, root)
@@ -300,6 +326,41 @@ func character(id: String) -> void:
 	ResourceSaver.save(ps, OUT + id + ".scn", ResourceSaver.FLAG_COMPRESS)
 	print("%-18s %d tris, %d surfaces" % [id, (body.v.size() + parts.helmet.v.size() + parts.cape.v.size()) / 3.0, out.get_surface_count()])
 	root.free()
+
+
+func restretch(sk: Skeleton3D) -> void:
+	var hips := sk.find_bone("hips")
+	var add := 0.0
+	for b: String in ["lowerleg.l", "foot.l"]:
+		var i := sk.find_bone(b)
+		add += sk.get_bone_rest(i).origin.length() * (LIMB[sk.get_bone_name(sk.get_bone_parent(i))] - 1.0)
+	var h := sk.get_bone_rest(hips).origin.y
+	hip_k = (h + add) / h
+	for i in sk.get_bone_count():
+		var r := sk.get_bone_rest(i)
+		r.origin.y *= bone_k(sk, i)
+		sk.set_bone_rest(i, r)
+	sk.reset_bone_poses()
+
+
+func bone_k(sk: Skeleton3D, i: int) -> float:
+	if sk.get_bone_name(i) == "hips": return hip_k
+	var p := sk.get_bone_parent(i)
+	return LIMB.get(sk.get_bone_name(p), 1.0) if p >= 0 else 1.0
+
+
+func stretch_anims(lib: AnimationLibrary, sk: Skeleton3D) -> AnimationLibrary:
+	for n in lib.get_animation_list():
+		var a := lib.get_animation(n)
+		for t in a.get_track_count():
+			if a.track_get_type(t) != Animation.TYPE_POSITION_3D: continue
+			var i := sk.find_bone(a.track_get_path(t).get_concatenated_subnames())
+			if i < 0 or is_equal_approx(bone_k(sk, i), 1.0): continue
+			for k in a.track_get_key_count(t):
+				var v: Vector3 = a.track_get_key_value(t, k)
+				v.y *= bone_k(sk, i)
+				a.track_set_key_value(t, k, v)
+	return lib
 
 
 func own(n: Node, root: Node) -> void:
@@ -344,7 +405,7 @@ func masonry() -> void:
 		var s := Soup.new()
 		var layer: int = e[1]
 		var amp: float = e[2]
-		patch(s, 14, 14, func(u: float, v: float) -> Vector3: return Vector3(u * 4 - 2, (height(layer, u, v) - 0.75) * amp, v * 4 - 2), layer)
+		patch(s, 8, 8, func(u: float, v: float) -> Vector3: return Vector3(u * 4 - 2, (height(layer, u, v) - 0.75) * amp, v * 4 - 2), layer)
 		var out := ArrayMesh.new()
 		emit(out, s, null, 1.0, false)
 		save(out, e[0])
@@ -367,12 +428,12 @@ func wall(id: String, layer: int, kind: String) -> void:
 			d += 0.09 * frame - 0.62 * inside
 		var edge := smoothstep(0.0, 0.12, 2.0 - absf(x))         # panels meet cleanly
 		return d + (height(layer, (x + 2.0) / 4.0, 1.0 - y / 4.0) - 0.6) * 0.12 * lerpf(0.35, 1.0, edge)
-	var nu := 26
+	var nu := 18
 	var face := func(u: float, v: float) -> Vector3:
 		var x := u * 4 - 2
 		var y: float = v * top.call(u)
 		return Vector3(x, y, depth.call(x, y))
-	patch(s, nu, 26, func(u: float, v: float) -> Vector3: return face.call(u, 1.0 - v), layer)
+	patch(s, nu, 18, func(u: float, v: float) -> Vector3: return face.call(u, 1.0 - v), layer)
 	patch(s, nu, 1, func(u: float, v: float) -> Vector3:
 		var y: float = top.call(u)
 		return Vector3(u * 4 - 2, y, lerpf(-0.5, depth.call(u * 4 - 2, y), v)), layer, 0.42)
@@ -386,14 +447,14 @@ func wall(id: String, layer: int, kind: String) -> void:
 func pier(id: String, layer: int, r: float, h: float) -> void:
 	var s := Soup.new()
 	var prof := [[0.0, 1.42], [0.32, 1.42], [0.44, 1.2], [0.5, 1.02], [0.58, 1.0], [h - 0.62, 0.94], [h - 0.54, 1.02], [h - 0.44, 1.2], [h - 0.32, 1.36], [h, 1.36]]
-	var rows := 30 if h > 2 else 14
+	var rows := 16 if h > 2 else 10
 	var rad := func(y: float) -> float:
 		for i in prof.size() - 1:
 			if y <= prof[i + 1][0]: return r * lerpf(prof[i][1], prof[i + 1][1], (y - prof[i][0]) / (prof[i + 1][0] - prof[i][0]))
 		return r * prof[-1][1]
 	for side in 4:
 		var b := Basis(Vector3.UP, side * PI / 2)
-		patch(s, 8, rows, func(u: float, v: float) -> Vector3:
+		patch(s, 6, rows, func(u: float, v: float) -> Vector3:
 			var y := (1.0 - v) * h
 			var a := (u - 0.5) * PI / 2
 			var q: float = rad.call(y) / maxf(cos(a), 0.0001)

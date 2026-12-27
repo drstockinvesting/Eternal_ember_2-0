@@ -77,13 +77,11 @@ func _decorate(r: Dictionary) -> void:
 		if tiles.has(t + d): continue
 		var lane: bool = t.x in [c.x, c.x - 1] or t.y in [c.y, c.y - 1]
 		n += 1
-		var yaw := atan2(-d.x, -d.y)
-		var wall := pos(t) + Vector3(d.x, 0, d.y) * T * 0.5
 		if n % 4 == 1:
 			torch(t, d, lights < want)
 			lights += 1
 		elif n % 4 == 2:
-			batch(theme.banner, t, Transform3D(Basis(Vector3.UP, yaw), wall))
+			banner(theme.banner, t, d)
 		elif not lane and r.type != "start" and rng.randf() < 0.7:
 			var p := pos(t) + Vector3(d.x, 0, d.y) * 0.7 + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
 			var id: String = ["barrel_large", "crates_stacked", "box_large", "keg_decorated", "box_stacked"][rng.randi() % 5]

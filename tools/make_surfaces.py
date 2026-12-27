@@ -15,9 +15,10 @@ from PIL import Image
 S = 1024
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = sys.argv[1] if len(sys.argv) > 1 else ""
-LAYERS = "wall_ashlar wall_brick floor_flag dirt wood metal leather cloth bone wall_rock".split()
-NEUTRAL = {"wood", "metal", "leather", "cloth", "bone"}      # multiplied by a per-vertex colour, so stored at mean 0.5
-GAIN = {"wall_ashlar": 1.0, "wall_brick": 1.0, "floor_flag": 1.0, "dirt": 1.0, "wall_rock": 1.0}
+LAYERS = "wall_ashlar wall_brick floor_flag dirt wood metal leather cloth bone wall_rock macro".split()
+NEUTRAL = {"wood", "metal", "leather", "cloth", "bone", "macro"}      # multiplied by a per-vertex colour, so stored at mean 0.5
+# Colour grade for scans: (target brightness, saturation). One moody palette from many photographers.
+GRADE = {"wall_ashlar": (.34, .75), "wall_brick": (.31, .62), "floor_flag": (.27, .5), "dirt": (.24, .7), "wall_rock": (.36, .5)}
 yy, xx = np.mgrid[0:S, 0:S] / S
 
 
@@ -89,15 +90,17 @@ def procedural(name, seed):
         v = (.5 + .7 * (g - .5) + .3 * (gf - .5)) * (.35 + .65 * gapm)
         return np.repeat(v[..., None], 3, 2), h, .72 + .15 * gf, 6.0
     if name == "metal":
-        sc, dent, rust = noise(.6, seed + 7, ax=.05, ay=1.4), noise(1.6, seed + 8), np.clip((noise(1.5, seed + 9) - .6) * 4, 0, 1)
-        v = mix((1, 1, 1), (.62, .42, .3), rust) * (.42 + .2 * sc + .12 * mid)[..., None]
-        return v, .5 * dent + .12 * sc + .1 * rust * fine, np.clip(.3 + .14 * sc + .16 * mid + .35 * rust, .2, 1), 4.0
+        sc, dent, rust = noise(.6, seed + 7, ax=.05, ay=1.4), noise(1.6, seed + 8), np.clip((noise(1.5, seed + 9) - .74) * 4, 0, 1)
+        v = mix((1, 1, 1), (.62, .42, .3), rust) * (.46 + .1 * sc + .06 * mid)[..., None]
+        return v, .35 * dent + .08 * sc + .1 * rust * fine, np.clip(.3 + .14 * sc + .16 * mid + .35 * rust, .2, 1), 4.0
     if name == "leather":
         c1 = np.abs(noise(1.15, seed + 7) - .5) * 2
         return np.repeat((.32 + .3 * c1 + .22 * big)[..., None], 3, 2), np.clip(c1 * 2.2, 0, 1) * .5 + .3 * big, .56 + .2 * (1 - c1), 6.0
     if name == "cloth":
         w = .5 + .25 * (np.sin(xx * np.pi * 2 * 96) * np.sign(np.sin(yy * np.pi * 2 * 48)) + np.sin(yy * np.pi * 2 * 96) * np.sign(np.sin(xx * np.pi * 2 * 48)))
         return np.repeat((.34 + .14 * w + .25 * big + .1 * fine)[..., None], 3, 2), .3 * w + .5 * big, .93 + 0 * w, 4.0
+    if name == "macro":      # very low frequency noise: grime, growth, puddles and drifts
+        return np.repeat(big[..., None], 3, 2), big, big, 1.0
     pit = np.clip((noise(1.0, seed + 7) - .7) * 5, 0, 1)
     return np.repeat((.52 + .16 * mid - .28 * pit + .1 * (big - .5) - .25 * crack)[..., None], 3, 2), .4 * mid - .4 * pit - .3 * crack + .3 * big, .68 + .15 * pit, 5.0
 
@@ -127,6 +130,9 @@ def main():
             nor = nor[..., :2]
             if ao is not None: c = c * (.35 + .65 * ao)[..., None]
             kind = "scan"
+            if n in GRADE:
+                g = c.mean(-1, keepdims=True)
+                c = (g + (c - g) * GRADE[n][1]) * (GRADE[n][0] / c.mean())
         else:
             c, h, ro, st = procedural(n, 100 + i * 57)
             nor = normal(h, st)
@@ -138,8 +144,6 @@ def main():
             keep = .55 if n == "metal" else .3       # keep some hue so rust and stains survive tinting
             c = g + (c - g) * keep - (c - g).mean((0, 1)) * keep
             c = c * (.5 / c.mean())
-        else:
-            c = c * GAIN[n]
         lo, hi = np.percentile(h, [.5, 99.5])
         Image.fromarray((np.clip((h - lo) / (hi - lo), 0, 1) * 255).astype("uint8")).resize((256, 256), Image.LANCZOS).save(f"{ROOT}/tools/heights/{n}.png")
         A.append((np.clip(c, 0, 1) * 255).astype("uint8"))

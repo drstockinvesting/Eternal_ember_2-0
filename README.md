@@ -64,8 +64,20 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
 | `scripts/autoload/` | Game state and saves, input, audio |
-| `tools/` | Asset pipeline, audio synthesis, icon, strike-frame measurement |
+| `tools/` | Art pipeline (below), audio synthesis, icon, strike-frame measurement |
 
 ## Credits
 
-Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0. Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
+Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
+
+## Changing the look
+
+```
+python3 tools/fetch_surfaces.py /tmp/scans         # CC0 photo scans; swap any material in PICKS
+python3 tools/make_surfaces.py /tmp/scans          # pack + colour grade -> assets/surfaces (texture arrays)
+godot --headless --import
+godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
+```
+
+The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.
+Palette, lighting, wall type, growth and wetness per dungeon are in `THEMES` in `scripts/data/foes.gd`.

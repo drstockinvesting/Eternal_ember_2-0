@@ -6,7 +6,7 @@ var spawn := Vector3.ZERO
 
 
 func build() -> void:
-	theme = {"fog": Color(0.02, 0.014, 0.014), "ambient": Color(0.42, 0.44, 0.56), "sun": Color(0.62, 0.7, 1.0), "torch": Color(1.0, 0.5, 0.18), "tint": Color(1.0, 0.96, 0.92), "wall": "ashlar", "moss": Color(0.09, 0.1, 0.05, 0.6), "wet": 0.3}
+	theme = {"fog": Color(0.02, 0.014, 0.014), "ambient": Color(0.46, 0.46, 0.52), "sun": Color(0.72, 0.77, 0.95), "torch": Color(1.0, 0.5, 0.18), "tint": Color(1.0, 0.96, 0.92), "wall": "ashlar", "moss": Color(0.18, 0.18, 0.11, 0.5), "wet": 0.3}
 	rng.seed = 4242
 	setup_environment()
 	for x in 7:
@@ -17,7 +17,7 @@ func build() -> void:
 	for t: Array in [[Vector2i(1, 0), Vector2i.UP], [Vector2i(5, 0), Vector2i.UP], [Vector2i(0, 3), Vector2i.LEFT], [Vector2i(6, 3), Vector2i.RIGHT], [Vector2i(1, 6), Vector2i.DOWN], [Vector2i(5, 6), Vector2i.DOWN]]:
 		torch(t[0], t[1], t[0].y != 6)
 	for t: Array in [[Vector2i(0, 1), Vector2i.LEFT], [Vector2i(0, 5), Vector2i.LEFT], [Vector2i(6, 1), Vector2i.RIGHT], [Vector2i(6, 5), Vector2i.RIGHT], [Vector2i(3, 6), Vector2i.DOWN]]:
-		batch("banner_patternA_red", t[0], Transform3D(Basis(Vector3.UP, atan2(-t[1].x, -t[1].y)), pos(t[0]) + Vector3(t[1].x, 0, t[1].y) * T * 0.5))
+		banner("banner_patternA_red", t[0], t[1])
 	var c := Vector3(14, 0, 14)
 	# Hearth
 	for i in 9:
