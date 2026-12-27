@@ -38,6 +38,11 @@ func arena(kind := "warrior", dist := 2.0, boss := false, lvl := 1) -> Foe:
 	return f
 
 
+func clear_save() -> void:
+	for end: String in ["", ".tmp", ".bad"]:
+		if FileAccess.file_exists(Game.save_path + end): DirAccess.remove_absolute(Game.save_path + end)
+
+
 func attack(f: Foe, i: int) -> void:
 	f._begin(Foes.attack(f.data.attacks[i]))
 
@@ -203,17 +208,20 @@ func run() -> void:
 	ok(it.size() == 1 and dungeon.room_at(it[0].pos) == 2, "lost Embers wait in the same room")
 	it[0].fn.call()
 	ok(Game.profile.embers == 500 and Game.profile.lost.is_empty(), "Embers reclaimed")
-	# Disk save
+	# Disk save, in a file of its own so the player's save is never touched
+	Game.save_path = "user://mechanics_test_save.json"
+	clear_save()
 	Game.save_enabled = true
 	Game.profile.level = 9
 	Game.save_game()
 	Game.profile = Game.new_profile()
 	Game.load_game()
 	ok(Game.profile.level == 9 and Game.profile.embers == 500, "save survives restart")
-	FileAccess.open(Game.SAVE_PATH, FileAccess.WRITE).store_string("{broken")
+	FileAccess.open(Game.save_path, FileAccess.WRITE).store_string("{broken")
 	Game.profile = Game.new_profile()
 	Game.load_game()
-	ok(Game.profile.level == 1 and FileAccess.file_exists(Game.SAVE_PATH + ".bad"), "corrupt save is backed up, not fatal")
+	ok(Game.profile.level == 1 and FileAccess.file_exists(Game.save_path + ".bad"), "corrupt save is backed up, not fatal")
 	Game.save_enabled = false
+	clear_save()
 	print("MECHANICS %s" % ("PASS" if fails == 0 else "%d FAILED" % fails))
 	get_tree().quit(1 if fails else 0)

@@ -5,7 +5,6 @@ signal profile_changed
 signal toast(text: String, color: Color)
 signal loot_toast(item: Dictionary)
 
-const SAVE_PATH := "user://ember_save.json"
 const SAVE_VERSION := 1
 const BAG_SIZE := 48
 const ATTRS := {
@@ -29,6 +28,7 @@ var rng := RandomNumberGenerator.new()
 var foe_time := 1.0                 ## enemy-only time scale ("Ember Time" after a perfect dodge)
 var _slow_t := 0.0
 var _stop_t := 0.0
+var save_path := "user://ember_save.json"   ## tests point this at a file of their own
 var save_enabled := true
 var metrics := {}                   ## counters for the balance sim
 
@@ -67,28 +67,28 @@ func new_profile() -> Dictionary:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(save_path)
 
 
 func save_game() -> void:
 	if not save_enabled:
 		return
 	# Write-then-rename so a crash or a killed mobile app can't truncate the save.
-	var f := FileAccess.open(SAVE_PATH + ".tmp", FileAccess.WRITE)
+	var f := FileAccess.open(save_path + ".tmp", FileAccess.WRITE)
 	if f == null:
 		push_warning("Save failed: %s" % error_string(FileAccess.get_open_error()))
 		return
 	f.store_string(JSON.stringify(profile))
 	f.close()
-	DirAccess.rename_absolute(SAVE_PATH + ".tmp", SAVE_PATH)
+	DirAccess.rename_absolute(save_path + ".tmp", save_path)
 
 
 func load_game() -> void:
 	if not has_save():
 		return
-	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(save_path))
 	if not d is Dictionary or int(d.get("v", 0)) != SAVE_VERSION:
-		DirAccess.copy_absolute(SAVE_PATH, SAVE_PATH + ".bad")
+		DirAccess.copy_absolute(save_path, save_path + ".bad")
 		push_warning("Save unreadable; backed up and started fresh")
 		return
 	profile = sanitize(d)
