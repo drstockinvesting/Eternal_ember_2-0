@@ -52,7 +52,7 @@ The simulation is the balance tool. It prints clear times, damage taken and deat
 Presets are in `export_presets.cfg`; install the matching export templates first.
 
 - **Android:** `tools/setup_android_export.sh` then `godot --headless --export-debug Android build/EternalEmber.apk`. This is debug-signed for sideloading. The Play Store needs your own release key and an AAB (Gradle) build.
-- **iOS:** needs a Mac with Xcode and an Apple Developer team ID in the preset.
+- **TestFlight (iOS and Mac App Store):** on a Mac with Xcode 26, run `tools/apple/setup_mac.sh` once. `tools/apple/release.sh ios check` (or `macos check`) builds without an account; `APPLE_TEAM_ID=... tools/apple/release.sh ios upload` signs and uploads. The TestFlight workflow does the same on GitHub's Macs.
 - **Web:** `tools/build_web.sh` writes a ready-to-host site to `build/web-site`, with the game split into parts under 32 MB. The start page is `web/index.html`; it also pauses the game when the browser takes the mouse back on Esc. To try it locally, run `python3 -m http.server -d build/web-site`. In a browser, guard with L: Ctrl+W closes the tab.
 - **macOS / Windows / Linux:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
 

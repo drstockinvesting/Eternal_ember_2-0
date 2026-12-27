@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
 # Builds the App Store versions on a Mac. Usage: tools/apple/release.sh <ios|macos> <check|upload>
 #   check   builds without an Apple account
-#   upload  also signs and sends the build to App Store Connect (TestFlight). Needs:
-#           APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file, from an Admin API key)
+#   upload  also signs and sends the build to App Store Connect (TestFlight). Needs APPLE_TEAM_ID, and either
+#           Xcode signed in to your Apple account (Xcode > Settings > Accounts), or an Admin API key given as
+#           ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH (the .p8 file)
 # BUNDLE_ID overrides the preset. BUILD_NUMBER must rise with every upload.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PLATFORM=$1 MODE=$2
-GODOT="${GODOT:-godot}" BUILD_NUMBER="${BUILD_NUMBER:-1}"
+GODOT="${GODOT:-$HOME/godot/Godot.app/Contents/MacOS/Godot}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(date -u +%Y%m%d%H%M)}"
+AUTH=()
 if [ "$MODE" = upload ]; then
-  for v in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH; do
-    [ -n "${!v:-}" ] || { echo "Missing $v" >&2; exit 1; }
-  done
+  [ -n "${APPLE_TEAM_ID:-}" ] || { echo "Missing APPLE_TEAM_ID" >&2; exit 1; }
+  if [ -n "${CI:-}${ASC_KEY_PATH:-}" ]; then
+    for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH; do
+      [ -n "${!v:-}" ] || { echo "Missing $v" >&2; exit 1; }
+    done
+    AUTH=(-authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  fi
 fi
 TEAM="${APPLE_TEAM_ID:-ABCDE12XYZ}"   # the exporter insists on a team even for an unsigned build
 
@@ -74,6 +81,5 @@ cat > "$OUT/options.plist" <<X
 </dict></plist>
 X
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/export" -exportOptionsPlist "$OUT/options.plist" \
-  -allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" \
-  -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+  -allowProvisioningUpdates ${AUTH[@]+"${AUTH[@]}"}
 echo "Uploaded $PLATFORM build $BUILD_NUMBER"

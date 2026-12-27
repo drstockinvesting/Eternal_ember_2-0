@@ -27,23 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        id: cache
         with:
           path: ~/godot
-          key: godot-mac-${{ env.GODOT_VERSION }}
-      - name: Download Godot
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/godot && cd ~/godot
-          B=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v$GODOT_VERSION
-          curl -fsSL -o e.zip ${B}_macos.universal.zip && ditto -x -k e.zip . && rm e.zip
-          curl -fsSL -o t.zip ${B}_export_templates.tpz && unzip -q t.zip 'templates/ios.zip' 'templates/macos.zip' 'templates/version.txt' && rm t.zip
+          key: godot-mac2-${{ env.GODOT_VERSION }}
       - name: Prepare
-        run: |
-          T="$HOME/Library/Application Support/Godot/export_templates"; mkdir -p "$T"
-          ln -s ~/godot/templates "$T/${GODOT_VERSION/-/.}"
-          echo "GODOT=$HOME/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
-          ~/godot/Godot.app/Contents/MacOS/Godot --headless --import
+        run: tools/apple/setup_mac.sh
       - name: Build
         run: tools/apple/release.sh ${{ matrix.platform }} check
       - name: Start the game
@@ -64,7 +52,7 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
-          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_NUMBER: ""   # the script uses the UTC time, so local and GitHub uploads never clash
         run: |
           export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
           trap 'rm -f "$ASC_KEY_PATH"' EXIT
