@@ -9,6 +9,8 @@ var _sel := {}
 var _sel_slot := ""
 var _gate_floor := 1
 var _keep_scroll := 0
+var _starting := false
+var _door: DoorTitle      ## the title picture; stays behind Settings and How to fight
 
 
 func _ready() -> void:
@@ -37,6 +39,9 @@ func open(id: String) -> void:
 func close() -> void:
 	current = ""
 	visible = false
+	if _door:
+		_door.queue_free()
+		_door = null
 
 
 func refresh() -> void:
@@ -49,6 +54,8 @@ func refresh() -> void:
 	_host.add_theme_constant_override("margin_right", int(maxf(m.z, 24)))
 	_host.add_theme_constant_override("margin_top", int(maxf(m.y, 16)))
 	_host.add_theme_constant_override("margin_bottom", int(maxf(m.w, 16)))
+	_host.visible = current != "title"     # the door takes the taps on the title
+	if _door: _door.quiet = current != "title"
 	match current:
 		"title": _title()
 		"character": _character(false)
@@ -91,31 +98,34 @@ func _header(title: String, back := Callable()) -> VBoxContainer:
 
 # --- title / pause ---------------------------------------------------------------------------
 func _title() -> void:
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = SIZE_SHRINK_BEGIN
-	v.size_flags_vertical = SIZE_SHRINK_CENTER
-	v.custom_minimum_size.x = 420
-	_host.add_child(v)
-	var t := Ui.label("ETERNAL\nEMBER", 78, Color("ffb35c"), Ui.title_font)
-	t.add_theme_constant_override("line_spacing", -18)
-	t.add_theme_color_override("font_shadow_color", Color(0.6, 0.12, 0.0, 0.8))
-	t.add_theme_constant_override("shadow_offset_y", 4)
-	t.add_theme_constant_override("shadow_outline_size", 14)
-	v.add_child(t)
-	v.add_child(Ui.label("Descend. Burn bright. Fall. Rise again.", 22, Color("d8c7ad")))
-	var g := Control.new()
-	g.custom_minimum_size.y = 24
-	v.add_child(g)
 	var fresh: bool = Game.profile.kills == 0
-	v.add_child(Ui.button("Begin" if fresh else "Continue   -   Level %d, Floor %d" % [Game.profile.level, Game.profile.max_floor], func() -> void: Game.main.start_game(), Vector2(380, 64)))
+	var list: Array = [["Begin", "", _start] if fresh
+			else ["Continue", "Level %d, Floor %d" % [Game.profile.level, Game.profile.max_floor], _start]]
 	if not fresh:
-		v.add_child(_confirm_button("New game", "Erase this save? Tap again", func() -> void:
+		list.append(["New game", "", func() -> void:
 			Game.reset_profile()
 			Game.player.restore()
-			refresh()))
-	v.add_child(Ui.button("How to fight", func() -> void: open("controls")))
-	v.add_child(Ui.button("Settings", func() -> void: open("settings")))
-	if not OS.has_feature("mobile") and not OS.has_feature("web"): v.add_child(Ui.button("Quit", func() -> void: get_tree().quit()))
+			refresh(), "Erase this save? Tap again"])
+	list.append(["How to fight", "", func() -> void: open("controls")])
+	list.append(["Settings", "", func() -> void: open("settings")])
+	if not OS.has_feature("mobile") and not OS.has_feature("web"): list.append(["Quit", "", func() -> void: get_tree().quit()])
+	if _door:
+		_door.set_entries(list)
+		return
+	_door = DoorTitle.new()
+	_door.entries = list
+	add_child(_door)
+	move_child(_door, 0)
+
+
+## The door fades out before the world fades in.
+func _start() -> void:
+	if _starting: return
+	_starting = true
+	await Game.main._fade_to(1.0, 0.45)
+	Game.main.start_game()
+	await Game.main._fade_to(0.0, 0.6)
+	_starting = false
 
 
 func _confirm_button(text: String, ask: String, fn: Callable) -> Button:
