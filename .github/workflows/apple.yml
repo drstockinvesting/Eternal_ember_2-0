@@ -1,0 +1,70 @@
+name: TestFlight
+# Every change to the Apple tooling is built and started. Uploading happens only when run by hand with "upload" ticked.
+on:
+  push:
+    paths: ['.github/workflows/apple.yml', 'tools/apple/**', 'export_presets.cfg']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Send both builds to TestFlight
+        type: boolean
+        default: false
+permissions:
+  contents: read
+env:
+  GODOT_VERSION: 4.7.2-stable
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ios, macos]
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/godot
+          key: godot-mac-${{ env.GODOT_VERSION }}
+      - name: Download Godot
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          B=https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v$GODOT_VERSION
+          curl -fsSL -o e.zip ${B}_macos.universal.zip && ditto -x -k e.zip . && rm e.zip
+          curl -fsSL -o t.zip ${B}_export_templates.tpz && unzip -q t.zip 'templates/ios.zip' 'templates/macos.zip' 'templates/version.txt' && rm t.zip
+      - name: Prepare
+        run: |
+          T="$HOME/Library/Application Support/Godot/export_templates"; mkdir -p "$T"
+          ln -s ~/godot/templates "$T/${GODOT_VERSION/-/.}"
+          echo "GODOT=$HOME/godot/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+          ~/godot/Godot.app/Contents/MacOS/Godot --headless --import
+      - name: Build
+        run: tools/apple/release.sh ${{ matrix.platform }} check
+      - name: Start the game
+        run: tools/apple/try.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-${{ matrix.platform }}
+          path: |
+            build/${{ matrix.platform }}-store/shot.png
+            build/${{ matrix.platform }}-store/run.log
+            build/${{ matrix.platform }}-store/EternalEmber.xcarchive/**/Info.plist
+      - name: Sign and upload to TestFlight
+        if: github.event_name == 'workflow_dispatch' && inputs.upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH")
+          tools/apple/release.sh ${{ matrix.platform }} upload

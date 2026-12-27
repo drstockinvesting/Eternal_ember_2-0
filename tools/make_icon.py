@@ -3,7 +3,7 @@
 import os, numpy as np
 from PIL import Image
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-N = 864
+N = 1728
 y, x = np.mgrid[0:N, 0:N] / N * 2 - 1
 def flame(w, h, oy):
     v = (oy - y) / h; v = np.clip(v, 0, 1)
@@ -21,3 +21,4 @@ full = bg * (1 - fg[..., 3:]) + fg[..., :3] * fg[..., 3:]
 im = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8"))
 im(full).resize((512, 512), 3).save(f"{OUT}/icon.png"); im(bg).resize((432, 432), 3).save(f"{OUT}/assets/icon_bg.png")
 im(fg).resize((432, 432), 3).save(f"{OUT}/assets/icon_fg.png"); im(full).resize((192, 192), 3).save(f"{OUT}/assets/icon_192.png")
+im(full).resize((1024, 1024), 3).save(f"{OUT}/assets/icon_1024.png")  # App Store: opaque, square
