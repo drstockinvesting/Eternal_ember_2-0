@@ -52,6 +52,7 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color) -
 		"ember", "nova":
 			_poly(ci, c, r, col, [Vector2(0, -1.1), Vector2(0.35, -0.35), Vector2(0.72, 0.2), Vector2(0.5, 0.85), Vector2(0, 1.05), Vector2(-0.5, 0.85), Vector2(-0.72, 0.2), Vector2(-0.3, -0.1)])
 			if id == "nova": _arc(ci, c, r * 1.25, col, 0, TAU, 0.08)
+		"shard": _poly(ci, c, r, col, [Vector2(-0.05, -1.1), Vector2(0.55, -0.45), Vector2(0.36, 0.5), Vector2(0, 1.1), Vector2(-0.46, 0.35), Vector2(-0.55, -0.5)])
 		"wave":
 			for k in 3: _arc(ci, c + Vector2(-r * 0.7, 0), r * (0.6 + 0.4 * k), col, -0.9, 0.9, 0.18)
 		"hook":

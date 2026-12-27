@@ -118,8 +118,10 @@ func run() -> void:
 		m.menus.refresh()
 		await wait(0.2)
 		await shot("menu_forge")
-		for n in ["skills", "hearth", "gate", "settings", "controls", "pause"]:
+		Game.profile.max_floor = 6
+		Game.profile.lost = {"floor": 2, "room": 0, "amount": 340}
+		for n in ["skills", "hearth", "gate", "settings", "controls", "pause", "portal", "climb"]:
 			m.menus.open(n)
-			await wait(0.2)
+			await wait(0.3)
 			await shot("menu_" + n)
 	get_tree().quit()

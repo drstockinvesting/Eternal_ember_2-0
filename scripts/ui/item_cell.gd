@@ -16,10 +16,19 @@ static func make(it: Dictionary, px: float, s: String, sel: bool) -> ItemCell:
 	c.selected = sel
 	c.custom_minimum_size = Vector2(px, px)
 	c.mouse_filter = Control.MOUSE_FILTER_PASS
-	var col: Color = Loot.COLORS[it.rarity] if not it.is_empty() else Ui.LINE
-	var n := Ui.sb(Color("141016").lerp(col, 0.13 if not it.is_empty() else 0.0), Color(col, 0.9), 3 if sel else 1, 8, 4)
-	if sel: n.border_color = Color.WHITE
-	for k in ["normal", "hover", "pressed"]: c.add_theme_stylebox_override(k, n)
+	# a socket cut in the stone, lit by what lies in it
+	var col: Color = Loot.COLORS[it.rarity] if not it.is_empty() else Ui.SEAM
+	var n := Ui.sb(Color(0.05, 0.035, 0.03, 0.9).lerp(Color(col, 0.9), 0.15 if not it.is_empty() else 0.0), Color(col, 0.75) if not it.is_empty() else col, 1, 4, 4)
+	if sel:
+		n.border_color = Ui.LIT
+		n.set_border_width_all(2)
+		n.shadow_color = Color(1.0, 0.48, 0.12, 0.38)
+		n.shadow_size = 7
+	var h: StyleBoxFlat = n.duplicate()
+	h.bg_color = n.bg_color.lightened(0.08)
+	if not sel and not it.is_empty(): h.border_color = col.lightened(0.3)
+	c.add_theme_stylebox_override("normal", n)
+	for k in ["hover", "pressed"]: c.add_theme_stylebox_override(k, h)
 	return c
 
 

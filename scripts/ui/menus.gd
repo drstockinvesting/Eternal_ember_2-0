@@ -1,10 +1,14 @@
 class_name Menus
 extends Control
-## All full-screen menus. Rebuilt on demand; big touch targets throughout.
+## All menus. Rebuilt on demand; big touch targets throughout.
+## Each one stands in a stone doorway like the title screen's: `_hall` for the big ones, `_gateway` for short lists.
 
 var current := ""
 var _dim := ColorRect.new()
-var _host := MarginContainer.new()
+var _frame := MenuFrame.new()
+var _host := Control.new()
+var _built := ""          ## the menu now in _host
+var _in: Tween
 var _sel := {}
 var _sel_slot := ""
 var _gate_floor := 1
@@ -17,12 +21,14 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	theme = Ui.theme()
-	_dim.color = Color(0.02, 0.012, 0.025, 0.72)
+	_dim.color = Color(0.012, 0.012, 0.022, 0.66)
 	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_dim)
+	add_child(_frame)
 	_host.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_host)
 	visible = false
+	resized.connect(func() -> void: if current != "": refresh.call_deferred())
 
 
 func open(id: String) -> void:
@@ -38,6 +44,7 @@ func open(id: String) -> void:
 
 func close() -> void:
 	current = ""
+	_built = ""
 	visible = false
 	if _door:
 		_door.queue_free()
@@ -46,16 +53,16 @@ func close() -> void:
 
 func refresh() -> void:
 	for sc: ScrollContainer in _host.find_children("bag_scroll", "ScrollContainer", true, false): _keep_scroll = sc.scroll_vertical
+	var had := -1             # a gamepad keeps its place when the same menu is rebuilt
+	if current == _built and Controls.pad: had = _buttons().find(get_viewport().gui_get_focus_owner())
 	for c in _host.get_children():
 		_host.remove_child(c)
 		c.queue_free()
-	var m := Ui.safe_margins(get_viewport_rect().size)
-	_host.add_theme_constant_override("margin_left", int(maxf(m.x, 24)))
-	_host.add_theme_constant_override("margin_right", int(maxf(m.z, 24)))
-	_host.add_theme_constant_override("margin_top", int(maxf(m.y, 16)))
-	_host.add_theme_constant_override("margin_bottom", int(maxf(m.w, 16)))
 	_host.visible = current != "title"     # the door takes the taps on the title
+	_frame.visible = _host.visible
 	if _door: _door.quiet = current != "title"
+	if current != _built and current != "title": _fade_in()
+	_built = current
 	match current:
 		"title": _title()
 		"character": _character(false)
@@ -68,32 +75,127 @@ func refresh() -> void:
 		"pause": _pause()
 		"settings": _settings()
 		"controls": _controls()
-	if not Controls.touch: _focus_first.call_deferred()
+	if not Controls.touch: _focus.call_deferred(had)
 
 
-func _focus_first() -> void:
-	if Controls.pad:
-		for b: Button in _host.find_children("*", "Button", true, false):
+func _fade_in() -> void:
+	if _in: _in.kill()
+	_in = create_tween().set_parallel()
+	for c: Control in [_frame, _host]:
+		c.modulate.a = 0.0
+		_in.tween_property(c, "modulate:a", 1.0, 0.16)
+
+
+func _buttons() -> Array:
+	return _host.find_children("*", "Button", true, false)
+
+
+## Arrow keys and sticks need a starting point: where they were, else the first choice.
+func _focus(had: int) -> void:
+	var all := _buttons()
+	var entry := all.find_custom(func(b: Button) -> bool: return b is MenuEntry)
+	if had >= 0 and had < all.size() and not all[had].disabled: all[had].grab_focus()
+	elif entry >= 0: all[entry].grab_focus()
+	elif Controls.pad:
+		for b: Button in all:
 			if not b.disabled:
 				b.grab_focus()
 				return
 
 
-func _header(title: String, back := Callable()) -> VBoxContainer:
-	var p := PanelContainer.new()
-	_host.add_child(p)
-	var v := VBoxContainer.new()
-	p.add_child(v)
+# --- doorways --------------------------------------------------------------------------------
+## Fills the screen: the name and what you carry on the lintel, everything else in the hall under it. Returns the hall's column.
+func _hall(title: String, sub := "", back := Callable(), width := 0.0, purse := true) -> VBoxContainer:
+	var v := get_viewport_rect().size
+	var m := Ui.safe_margins(v)
+	var left := maxf(m.x, 26.0)
+	var right := v.x - maxf(m.z, 26.0)
+	if width > 0.0 and width < right - left:
+		left = (v.x - width) * 0.5
+		right = left + width
+	var top := maxf(m.y, 6.0)
+	var lintel := Rect2(maxf(left - MenuFrame.JAMB - 24.0, 6.0), top, 0, 68)
+	lintel.end.x = minf(right + MenuFrame.JAMB + 24.0, v.x - 6.0)
+	_frame.shape(lintel, Rect2(left, lintel.end.y, right - left, v.y - lintel.end.y), true, 1.0)
 	var h := HBoxContainer.new()
-	v.add_child(h)
-	h.add_child(Ui.heading(title))
+	h.position = Vector2(maxf(lintel.position.x + 26.0, m.x + 6.0), top + 10.0)
+	h.size = Vector2(minf(lintel.end.x - 18.0, v.x - m.z - 6.0) - h.position.x, 48)
+	h.add_theme_constant_override("separation", 18)
+	_host.add_child(h)
+	var name_l := Ui.carved(title)
+	h.add_child(name_l)
+	var wide := name_l.get_minimum_size()
+	_frame.name_at(Vector2(h.position.x + wide.x * 0.5, top + 34.0), wide.x, wide.y)
+	h.add_child(Ui.heading(sub, 18, Ui.TEXT))
 	var sp := Control.new()
 	sp.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(sp)
-	h.add_child(Ui.label("%d Embers" % Game.profile.embers, 21, Color(1, 0.75, 0.45), Ui.bold))
-	h.add_child(Ui.label("   %d Shards   " % Game.profile.shards, 21, Color(0.62, 0.85, 1.0), Ui.bold))
-	h.add_child(Ui.button("Close", back if back.is_valid() else func() -> void: Game.main.close_menu(), Vector2(110, 48)))
-	return v
+	if purse:
+		h.add_child(_coin("ember", "%d Embers" % Game.profile.embers, Color(1, 0.75, 0.45)))
+		h.add_child(_coin("shard", "%d Shards" % Game.profile.shards, Color(0.62, 0.85, 1.0)))
+	h.add_child(Ui.button("Back" if back.is_valid() else "Close", back if back.is_valid() else func() -> void: Game.main.close_menu(), Vector2(110, 48)))
+	var c := VBoxContainer.new()
+	c.position = Vector2(left + 16.0, lintel.end.y + 12.0)
+	c.size = Vector2(right - left - 32.0, v.y - maxf(m.w, 12.0) - c.position.y)
+	_host.add_child(c)
+	return c
+
+
+func _coin(icon: String, text: String, c: Color) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var i := Control.new()
+	i.custom_minimum_size = Vector2(18, 0)
+	i.draw.connect(func() -> void: Glyph.draw(i, icon, i.size * 0.5, 9, c))
+	h.add_child(i)
+	h.add_child(Ui.label(text, 21, c, Ui.bold))
+	return h
+
+
+## A small doorway standing in the world, with entries like the title menu's: [text, small text, Callable, text that asks for a second tap].
+## `extra` goes above the entries.
+func _gateway(title: String, list: Array, extra: Control = null) -> void:
+	var v := get_viewport_rect().size
+	var m := Ui.safe_margins(v)
+	var u := v.y / 100.0
+	var wide := minf(92.0 * u, v.x - 2.0 * (MenuFrame.JAMB + 30.0))
+	var lift := extra.get_combined_minimum_size().y + 3.0 * u if extra else 0.0
+	var talls: Array = list.map(func(e: Array) -> float: return (16.0 if e[1] != "" else 11.8) * u)
+	var sum: float = talls.reduce(func(a: float, b: float) -> float: return a + b, 0.0)
+	var fixed := 13.0 * u + lift + 5.0 * u + 18.0
+	var k := minf(1.0, (v.y - m.y - m.w - 2.0 * u - fixed) / sum)
+	var top := m.y + (v.y - m.y - m.w - fixed - sum * k) * 0.5
+	var door := Rect2((v.x - wide) * 0.5, top + 13.0 * u, wide, lift + 5.0 * u + sum * k)
+	var lintel := Rect2(door.position.x - MenuFrame.JAMB - 24.0, top, wide + 2.0 * (MenuFrame.JAMB + 24.0), 13.0 * u)
+	_frame.shape(lintel, door, false, 0.0)
+	var name_l := Ui.carved(title, int(6.4 * u))
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_l.position = lintel.position
+	name_l.size = lintel.size
+	_host.add_child(name_l)
+	var ns := name_l.get_minimum_size()
+	_frame.name_at(lintel.get_center(), ns.x, ns.y)
+	var y := door.position.y + 2.5 * u
+	if extra:
+		extra.position = Vector2(door.position.x, y)
+		extra.size = Vector2(wide, lift)
+		_host.add_child(extra)
+		y += lift
+	var items: Array[MenuEntry] = []
+	for i in list.size():
+		var e := MenuEntry.new()
+		e.max_width = wide - 4.0 * u
+		e.setup(list[i], u, i == 0, talls[i] * k)
+		_host.add_child(e)
+		var place := func() -> void: e.position.x = (v.x - e.size.x) * 0.5
+		e.resized_words.connect(place)
+		place.call()
+		e.position.y = y
+		y += e.size.y
+		items.append(e)
+	MenuEntry.ring(items)
+	items[0].lit = true
 
 
 # --- title / pause ---------------------------------------------------------------------------
@@ -131,41 +233,31 @@ func _start() -> void:
 func _confirm_button(text: String, ask: String, fn: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 52)
+	b.custom_minimum_size = Vector2(0, 44)
 	b.pressed.connect(func() -> void:
 		if b.text == ask: fn.call()
 		else: b.text = ask)
 	return b
 
 
-func _center_panel(title: String, w := 460) -> VBoxContainer:
-	var p := PanelContainer.new()
-	p.size_flags_horizontal = SIZE_SHRINK_CENTER
-	p.size_flags_vertical = SIZE_SHRINK_CENTER
-	p.custom_minimum_size.x = w
-	_host.add_child(p)
-	var v := VBoxContainer.new()
-	p.add_child(v)
-	var h := Ui.heading(title)
-	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(h)
-	return v
-
-
 func _pause() -> void:
-	var v := _center_panel("Paused")
-	v.add_child(Ui.button("Resume", func() -> void: Game.main.close_menu(), Vector2(0, 58)))
-	v.add_child(Ui.button("Equipment", func() -> void: open("character")))
-	v.add_child(Ui.button("How to fight", func() -> void: open("controls")))
-	v.add_child(Ui.button("Settings", func() -> void: open("settings")))
-	if Game.main.level > 0:
-		v.add_child(_confirm_button("Return to the Hearth", "Abandon this floor? Tap again", func() -> void:
-			Game.main.close_menu()
-			Game.main.go(0)))
-	v.add_child(Ui.button("Save and exit to title", func() -> void:
+	var lv: int = Game.main.level
+	var list: Array = [["Resume", "Level %d, %s" % [Game.profile.level, "Floor %d" % lv if lv > 0 else "The Last Hearth"], func() -> void: Game.main.close_menu()],
+		["Equipment", "", func() -> void: open("character")],
+		["How to fight", "", func() -> void: open("controls")],
+		["Settings", "", func() -> void: open("settings")]]
+	if lv > 0: list.append(_leave_floor())
+	list.append(["Save and exit to title", "", func() -> void:
 		Game.main.close_menu()
 		if Game.main.level > 0: await Game.main.go(0, false)
-		Game.main.title()))
+		Game.main.title()])
+	_gateway("Paused", list)
+
+
+func _leave_floor() -> Array:
+	return ["Return to the Hearth", "", func() -> void:
+		Game.main.close_menu()
+		Game.main.go(0), "Abandon this floor? Tap again"]
 
 
 func _back() -> void:
@@ -173,11 +265,13 @@ func _back() -> void:
 
 
 func _settings() -> void:
-	var v := _center_panel("Settings", 860)
+	var v := _hall("Settings", "", func() -> void:
+		Game.save_game()
+		_back(), 900.0, false)
 	for s: Array in [["Camera sensitivity", "sens", 0.3, 2.5], ["Music", "music", 0.0, 1.0], ["Sound effects", "fx", 0.0, 1.0], ["Screen shake", "shake", 0.0, 1.5]]:
 		var h := HBoxContainer.new()
-		var l := Ui.label(s[0])
-		l.custom_minimum_size.x = 230
+		var l := Ui.heading(s[0], 19, Ui.TEXT)
+		l.custom_minimum_size.x = 250
 		h.add_child(l)
 		var sl := HSlider.new()
 		sl.min_value = s[2]
@@ -204,17 +298,27 @@ func _settings() -> void:
 	_cycle(g, "Vibration", "vibrate", [true, false], ["On", "Off"])
 	_cycle(g, "Interface size", "ui", [0.0, 1.0, 1.15, 1.3], ["Auto", "Small", "Medium", "Large"])
 	_cycle(g, "Show FPS", "fps", [false, true], ["Off", "On"])
-	v.add_child(Ui.wrap("Graphics shadows and glow update when you enter the next area.", 16))
-	v.add_child(Ui.button("Back", func() -> void:
-		Game.save_game()
-		_back()))
+	v.add_child(Ui.wrap("Graphics shadows and glow update when you enter the next area.", 17))
 
 
 func _cycle(g: Control, title: String, key: String, vals: Array, names: Array) -> void:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(250, 48)
+	b.custom_minimum_size = Vector2(250, 50)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
-	var show := func() -> void: b.text = "%s: %s" % [title, names[maxi(0, vals.find(Game.setting(key)))]]
+	var h := HBoxContainer.new()           # what it is on the left, how it is set on the right
+	h.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	h.offset_left = 16
+	h.offset_right = -16
+	h.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var l := Ui.label(title, 19, Ui.TEXT)
+	l.size_flags_horizontal = SIZE_EXPAND_FILL
+	h.add_child(l)
+	var now := Ui.label("", 19, Color("ffc27a"), Ui.bold)
+	h.add_child(now)
+	var show := func() -> void:
+		now.text = names[maxi(0, vals.find(Game.setting(key)))]
+		b.accessibility_name = "%s: %s" % [title, now.text]
 	show.call()
 	b.pressed.connect(func() -> void:
 		Game.profile.settings[key] = vals[(vals.find(Game.setting(key)) + 1) % vals.size()]
@@ -225,7 +329,7 @@ func _cycle(g: Control, title: String, key: String, vals: Array, names: Array) -
 
 
 func _controls() -> void:
-	var v := _header("How to fight", _back)
+	var v := _hall("How to fight", "", _back, 1140.0, false)
 	var sc := ScrollContainer.new()
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -252,14 +356,14 @@ func _controls() -> void:
 		["Ember", "R / L3", "At full gauge: 10s of more damage, life steal and no flinching."],
 		["Flask", "F / D-pad up", "Heals 45%. Refilled at the Hearth, at shrines and by slaying elites."],
 		["Death", "", "Your Embers stay where you fell. Reclaim them, or lose them if you fall again."]]:
-		g.add_child(Ui.label(r[0], 21, Color("f3c98b"), Ui.bold))
+		g.add_child(Ui.heading(r[0], 20))
 		g.add_child(Ui.label(icons.get(r[0], "") if Controls.touch else r[1], 18, Ui.DIM))
 		g.add_child(Ui.wrap(r[2], 19, Ui.TEXT))
 
 
 # --- hearth / skills ---------------------------------------------------------------------------
 func _hearth() -> void:
-	var v := _header("The Hearth  -  Level %d" % Game.profile.level)
+	var v := _hall("The Hearth", "Level %d" % Game.profile.level)
 	var cost := Game.level_cost()
 	var can: bool = Game.profile.embers >= cost
 	v.add_child(Ui.label("Next level: %d Embers. Each level also grants a skill point (%d unspent)." % [cost, Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
@@ -269,28 +373,36 @@ func _hearth() -> void:
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.5
+	left.add_theme_constant_override("separation", 5)
 	h.add_child(left)
 	for a: String in Game.ATTRS:
 		var row := HBoxContainer.new()
+		if left.get_child_count() > 0: left.add_child(HSeparator.new())
 		left.add_child(row)
 		var t := VBoxContainer.new()
 		t.add_theme_constant_override("separation", -4)
 		t.size_flags_horizontal = SIZE_EXPAND_FILL
 		row.add_child(t)
-		t.add_child(Ui.label("%s  %d" % [Game.ATTRS[a][0], Game.profile.attrs[a]], 24, Ui.TEXT, Ui.bold))
+		var nm := HBoxContainer.new()
+		nm.add_child(Ui.heading(Game.ATTRS[a][0], 22, Ui.TEXT))
+		nm.add_child(Ui.heading(str(Game.profile.attrs[a]), 24, Ui.EMBER.lightened(0.25)))
+		t.add_child(nm)
 		t.add_child(Ui.label(Game.ATTRS[a][1], 17, Ui.DIM))
 		row.add_child(Ui.button("Raise", func() -> void:
 			if Game.level_up(a):
 				Sfx.play("levelup")
 				Game.player.restore()
-				refresh(), Vector2(130, 60), can))
+				refresh(), Vector2(130, 56), can))
 	h.add_child(_stat_panel())
-	v.add_child(Ui.button("Skills" + (" (%d points)" % Game.profile.points if Game.profile.points > 0 else ""), func() -> void: open("skills")))
+	v.add_child(Ui.button("Skills" + (" (%s)" % _points() if Game.profile.points > 0 else ""), func() -> void: open("skills")))
+
+
+func _points() -> String:
+	return "%d point%s" % [Game.profile.points, "" if Game.profile.points == 1 else "s"]
 
 
 func _stat_panel() -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", Ui.sb(Color(1, 1, 1, 0.03), Ui.LINE, 1, 8, 14))
 	p.custom_minimum_size.x = 300
 	var g := GridContainer.new()
 	g.columns = 2
@@ -312,7 +424,7 @@ func _stat_panel() -> Control:
 
 
 func _skills() -> void:
-	var v := _header("Skills  -  %d points" % Game.profile.points)
+	var v := _hall("Skills", _points() + " to spend")
 	var sc := ScrollContainer.new()
 	sc.name = "bag_scroll"
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
@@ -334,7 +446,7 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = SIZE_EXPAND_FILL
 	p.mouse_filter = MOUSE_FILTER_PASS
-	p.add_theme_stylebox_override("panel", Ui.sb(Color("1a141c") if rank > 0 else Color("121015"), Ui.EMBER if active and id in Game.profile.slots else Ui.LINE, 1, 8, 12))
+	p.add_theme_stylebox_override("panel", _card(rank > 0, active and id in Game.profile.slots))
 	var v := VBoxContainer.new()
 	p.add_child(v)
 	var h := HBoxContainer.new()
@@ -344,7 +456,13 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 	t.add_theme_constant_override("separation", -2)
 	t.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(t)
-	t.add_child(Ui.label("%s   %d/%d" % [d.name, rank, Skills.MAX_RANK], 21, Ui.TEXT if rank > 0 else Ui.DIM, Ui.bold))
+	var nm := HBoxContainer.new()
+	t.add_child(nm)
+	var nl := Ui.heading(d.name, 20, Ui.LIT if rank > 0 else Ui.DIM)
+	nl.size_flags_horizontal = SIZE_EXPAND_FILL
+	nm.add_child(nl)
+	nm.add_child(_pips(rank))
+	nm.add_child(Ui.label("%d/%d" % [rank, Skills.MAX_RANK], 17, Ui.DIM))
 	t.add_child(Ui.wrap(d.desc + ("  %ds cooldown, %d%% damage." % [d.cd, roundi(d.dmg * Skills.rank_mult(maxi(rank, 1)) * 100)] if active else ""), 17))
 	var b := HBoxContainer.new()
 	v.add_child(b)
@@ -364,67 +482,107 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 	return p
 
 
+## A learned skill's card is warm, one in use is lit at the edge.
+func _card(learned: bool, used: bool) -> StyleBoxFlat:
+	var s := Ui.slab(Color(1.0, 0.60, 0.25, 0.85) if used else Ui.SEAM)
+	if learned: s.bg_color = Color(0.16, 0.065, 0.022, 0.55)
+	if used:
+		s.shadow_color = Color(1.0, 0.42, 0.08, 0.20)
+		s.shadow_size = 5
+	return s
+
+
+## Ranks as slivers of the shard.
+func _pips(rank: int) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(12 * Skills.MAX_RANK, 20)
+	c.draw.connect(func() -> void:
+		for i in Skills.MAX_RANK:
+			var p := Vector2(6 + 12 * i, c.size.y * 0.5)
+			var a := PackedVector2Array([p + Vector2(0, -8), p + Vector2(3.6, -2.5), p + Vector2(0, 8), p + Vector2(-3.6, -2.5)])
+			c.draw_colored_polygon(a, Color("ffab4a") if i < rank else Color(1.0, 0.7, 0.45, 0.13))
+			if i < rank: c.draw_colored_polygon(PackedVector2Array([a[0], a[1], a[2]]), Color("d9611c")))
+	return c
+
+
 # --- stairs -------------------------------------------------------------------------------
 func _gate() -> void:
 	_gate_floor = clampi(_gate_floor, 1, Game.profile.max_floor)
 	if not _host.has_meta("init"):
 		_host.set_meta("init", true)
 		_gate_floor = Game.profile.max_floor
-	var v := _center_panel("The Burning Gate", 560)
 	var f := _gate_floor
+	var u := get_viewport_rect().size.y / 100.0
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(h)
-	h.add_child(Ui.button("-", func() -> void:
-		_gate_floor -= 1
-		refresh(), Vector2(76, 64), f > 1))
-	var l := Ui.label("Floor %d" % f, 34, Ui.EMBER, Ui.title_font)
-	l.custom_minimum_size.x = 220
+	h.add_child(_step(-1, f > 1))
+	var l := Label.new()
+	MenuEntry.style(l, 6.4 * u, 0.05, MenuEntry.LIT)
+	l.add_theme_color_override("font_shadow_color", MenuEntry.GLOW)
+	l.text = "Floor %d" % f
+	l.custom_minimum_size.x = 42.0 * u
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h.add_child(l)
-	h.add_child(Ui.button("+", func() -> void:
-		_gate_floor += 1
-		refresh(), Vector2(76, 64), f < Game.profile.max_floor))
-	var info: String = Foes.theme(f).name
-	if f % 3 == 0: info += "\nBoss: " + Foes.BOSSES[Foes.boss_for(f)].name
-	var w := Ui.wrap(info, 21, Ui.TEXT)
-	w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(w)
+	h.add_child(_step(1, f < Game.profile.max_floor))
+	var info: Array = [[Foes.theme(f).name, Ui.TEXT]]
+	if f % 3 == 0: info.append(["Boss: " + Foes.BOSSES[Foes.boss_for(f)].name, Color("ff9a52")])
 	var lost: Dictionary = Game.profile.lost
-	if not lost.is_empty():
-		var ll := Ui.wrap("%d lost Embers burn on floor %d" % [lost.amount, lost.floor], 19, Color(0.45, 1.0, 0.6))
-		ll.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(ll)
-	v.add_child(Ui.button("Descend", func() -> void:
+	if not lost.is_empty(): info.append(["%d lost Embers burn on floor %d" % [lost.amount, lost.floor], Color(0.55, 1.0, 0.66)])
+	for i: Array in info:
+		var w := Label.new()
+		MenuEntry.style(w, 3.4 * u, 0.04, i[1])
+		w.text = i[0]
+		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(w)
+	_gateway("The Burning Gate", [["Descend", "", func() -> void:
 		Game.main.close_menu()
 		_host.remove_meta("init")
-		Game.main.go(f), Vector2(0, 66)))
-	v.add_child(Ui.button("Stay", func() -> void: Game.main.close_menu()))
+		Game.main.go(f)], ["Stay", "", func() -> void: Game.main.close_menu()]], v)
+	var ends := _host.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b is MenuEntry)
+	for b: Button in h.find_children("*", "Button", true, false):      # up from Descend reaches the floor arrows
+		b.focus_neighbor_bottom = b.get_path_to(ends[0])
+		if not b.disabled: ends[0].focus_neighbor_top = ends[0].get_path_to(b)
+
+
+## Unboxed arrow that changes the floor on the gate.
+func _step(dir: int, on: bool) -> Button:
+	var b := Ui.button("", func() -> void:
+		_gate_floor += dir
+		refresh(), Vector2(84, 68), on)
+	b.accessibility_name = "Next floor" if dir > 0 else "Previous floor"
+	for k: String in ["normal", "hover", "pressed", "focus", "disabled"]: b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
+	b.draw.connect(func() -> void:
+		var hot := b.is_hovered() or b.has_focus()
+		var c := Color(MenuEntry.TEXT, 0.18) if b.disabled else MenuEntry.LIT if hot else Color(MenuEntry.TEXT, 0.86)
+		var at := b.size * 0.5
+		if hot and not b.disabled:
+			b.draw_circle(at, 30, Color(1.0, 0.45, 0.1, 0.08))
+			b.draw_circle(at, 19, Color(1.0, 0.45, 0.1, 0.10))
+		b.draw_polyline(PackedVector2Array([at + Vector2(-7 * dir, -15), at + Vector2(8 * dir, 0), at + Vector2(-7 * dir, 15)]), c, 4.0, true))
+	return b
 
 
 func _portal() -> void:
-	var v := _center_panel("The Way Opens")
 	var n: int = Game.main.level + 1
-	v.add_child(Ui.button("Descend to floor %d%s" % [n, "  (BOSS)" if n % 3 == 0 else ""], func() -> void:
+	_gateway("The Way Opens", [["Descend", "Floor %d%s" % [n, ", Boss" if n % 3 == 0 else ""], func() -> void:
 		Game.main.close_menu()
-		Game.main.go(n), Vector2(0, 66)))
-	v.add_child(Ui.button("Return to the Hearth", func() -> void:
+		Game.main.go(n)],
+		["Return to the Hearth", "", func() -> void:
 		Game.main.close_menu()
-		Game.main.go(0), Vector2(0, 58)))
-	v.add_child(Ui.button("Not yet", func() -> void: Game.main.close_menu()))
+		Game.main.go(0)],
+		["Not yet", "", func() -> void: Game.main.close_menu()]])
 
 
 func _climb() -> void:
-	var v := _center_panel("The Stair Up")
-	v.add_child(_confirm_button("Return to the Hearth", "Abandon this floor? Tap again", func() -> void:
-		Game.main.close_menu()
-		Game.main.go(0)))
-	v.add_child(Ui.button("Stay", func() -> void: Game.main.close_menu()))
+	_gateway("The Stair Up", [_leave_floor(), ["Stay", "", func() -> void: Game.main.close_menu()]])
 
 
 # --- equipment / forge ------------------------------------------------------------------------------
 func _character(forge: bool) -> void:
-	var v := _header("Brannoc's Forge" if forge else "Equipment  -  Level %d" % Game.profile.level)
+	var v := _hall("Brannoc's Forge" if forge else "Equipment", "" if forge else "Level %d" % Game.profile.level)
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = SIZE_EXPAND_FILL
 	h.add_theme_constant_override("separation", 16)
@@ -458,7 +616,8 @@ func _character(forge: bool) -> void:
 	h.add_child(mid)
 	var top := HBoxContainer.new()
 	mid.add_child(top)
-	var bl := Ui.label("Bag  %d / %d" % [Game.profile.bag.size(), Game.BAG_SIZE], 20, Ui.DIM)
+	var narrow := v.size.x < 960.0         # a squarer screen with a large interface
+	var bl := Ui.heading(("%d / %d" if narrow else "Bag  %d / %d") % [Game.profile.bag.size(), Game.BAG_SIZE], 19, Ui.TEXT)
 	bl.size_flags_horizontal = SIZE_EXPAND_FILL
 	top.add_child(bl)
 	top.add_child(Ui.button("Sort", func() -> void:
@@ -495,7 +654,7 @@ func _character(forge: bool) -> void:
 	sc.set_deferred("scroll_vertical", _keep_scroll)
 	# Details
 	var det := ScrollContainer.new()
-	det.custom_minimum_size.x = 400
+	det.custom_minimum_size.x = 370 if narrow else 400
 	det.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	h.add_child(det)
 	var dv := VBoxContainer.new()
@@ -503,7 +662,7 @@ func _character(forge: bool) -> void:
 	dv.add_theme_constant_override("separation", 6)
 	det.add_child(dv)
 	if _sel.is_empty():
-		dv.add_child(Ui.label("Select an item", 20, Ui.DIM))
+		dv.add_child(Ui.heading("Select an item", 19, Ui.TEXT))
 		dv.add_child(_stat_panel())
 	else: _details(dv, forge)
 
@@ -519,8 +678,8 @@ func _is_better(it: Dictionary) -> bool:
 func _details(v: VBoxContainer, forge: bool) -> void:
 	var it := _sel
 	var c: Color = Loot.COLORS[it.rarity]
-	var n := Ui.wrap(it.name + (" +%d" % it.plus if it.plus > 0 else ""), 25, c)
-	n.add_theme_font_override("font", Ui.bold)
+	var n := Ui.wrap(it.name + (" +%d" % it.plus if it.plus > 0 else ""), 23, c.lightened(0.12))
+	n.add_theme_font_override("font", Ui.face)
 	v.add_child(n)
 	var kind: String = Loot.WEAPONS[it.cls].name if it.slot == "weapon" else (str(it.cls).capitalize() + " " + Loot.SLOT_NAMES[it.slot] if it.cls != "" else Loot.SLOT_NAMES[it.slot])
 	v.add_child(Ui.label("%s %s   -   item level %d" % [Loot.RARITY[it.rarity], kind, it.ilvl], 17, Ui.DIM))
@@ -588,7 +747,10 @@ func _forge(v: VBoxContainer, it: Dictionary) -> void:
 		var c := Loot.reroll_cost(it)
 		v.add_child(Ui.label("Reforge one property: %d Embers, %d Shards" % [c.embers, c.shards], 17, Ui.DIM))
 		for i: int in it.affixes.size():
-			v.add_child(Ui.button("Reforge  " + Loot.fmt(it.affixes[i][0], it.affixes[i][1]), func() -> void:
+			var b := Ui.button("Reforge  " + Loot.fmt(it.affixes[i][0], it.affixes[i][1]), func() -> void:
 				if Game.reroll(it, i):
 					Sfx.play("upgrade", 0.0, 0.0, 1.2)
-					refresh(), Vector2(0, 46), Game.can_pay(c)))
+					refresh(), Vector2(0, 46), Game.can_pay(c))
+			b.add_theme_font_override("font", Ui.bold)        # numbers read better in the text face
+			b.add_theme_font_size_override("font_size", 19)
+			v.add_child(b)

@@ -43,6 +43,7 @@ godot --headless res://tests/unit.tscn                                      # lo
 XDG_DATA_HOME=/tmp/ember godot --headless --fixed-fps 60 res://tests/mechanics.tscn   # combat, death and save checks
 godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 6 0.7             # bot plays: seed, floors, skill
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
+godot res://tests/menus.tscn -- /tmp/shots                                  # in-game menu checks and pictures (TOUCH=1, UI=1.3)
 ```
 
 The simulation is the balance tool. It prints clear times, damage taken and deaths per floor. Re-run it after changing numbers.
@@ -80,6 +81,8 @@ python3 tools/make_surfaces.py /tmp/scans          # pack + colour grade -> asse
 godot --headless --import
 godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
 ```
+
+The in-game menus are cut from the title screen's stone. After changing `assets/title`, run `godot --headless --path . -s tools/make_menu_art.gd` to refresh `assets/menu`. Menu colours, buttons and sliders are in `scripts/ui/ui.gd`; the doorway is `scripts/ui/menu_frame.gd` and `shaders/menu_frame.gdshader`.
 
 The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.
 Palette, lighting, wall type, growth and wetness per dungeon are in `THEMES` in `scripts/data/foes.gd`.
