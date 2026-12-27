@@ -19,8 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [ios, macos]
-    runs-on: macos-26
+        include:
+          - { platform: ios, runner: macos-26-intel }
+          - { platform: macos, runner: macos-26 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
