@@ -182,6 +182,15 @@ func _inventory() -> void:
 	ok(Game.profile.bag.size() == Game.BAG_SIZE - 1 and Game.profile.equip.has("ring"), "equip swaps back into bag")
 	Game.profile.bag[0].fav = true
 	ok(Game.salvage(Game.profile.bag[0]) == 0, "locked items cannot be salvaged")
+	var missing := {}
+	var seen := {}
+	for i in 4000:
+		var id := Loot.art_id(Loot.generate(Game.rng, 1 + i % 12, i % 6))
+		seen[id] = true
+		if not ResourceLoader.exists(ItemCell.ART % id): missing[id] = true
+	for it: Dictionary in Game.new_profile().equip.values():
+		if not ResourceLoader.exists(ItemCell.ART % Loot.art_id(it)): missing[Loot.art_id(it)] = true
+	ok(missing.is_empty() and seen.size() == 34, "every kind of gear has its picture %s" % [missing.keys()])
 	Game.profile.settings.autosalvage = 1
 	var sh: int = Game.profile.shards
 	Game.give_item(Loot.generate(Game.rng, 1, Loot.COMMON))

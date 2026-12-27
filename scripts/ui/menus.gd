@@ -680,9 +680,18 @@ func _details(v: VBoxContainer, forge: bool) -> void:
 	var c: Color = Loot.COLORS[it.rarity]
 	var n := Ui.wrap(it.name + (" +%d" % it.plus if it.plus > 0 else ""), 23, c.lightened(0.12))
 	n.add_theme_font_override("font", Ui.face)
-	v.add_child(n)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	v.add_child(head)
+	head.add_child(ItemCell.picture(it, 132))
+	var title := VBoxContainer.new()
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	title.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(title)
+	title.add_child(n)
 	var kind: String = Loot.WEAPONS[it.cls].name if it.slot == "weapon" else (str(it.cls).capitalize() + " " + Loot.SLOT_NAMES[it.slot] if it.cls != "" else Loot.SLOT_NAMES[it.slot])
-	v.add_child(Ui.label("%s %s   -   item level %d" % [Loot.RARITY[it.rarity], kind, it.ilvl], 17, Ui.DIM))
+	title.add_child(Ui.wrap("%s %s" % [Loot.RARITY[it.rarity], kind], 17))
+	title.add_child(Ui.label("Item level %d" % it.ilvl, 17, Ui.DIM))
 	if it.slot == "weapon": v.add_child(Ui.wrap(Loot.WEAPONS[it.cls].desc, 16))
 	# Buttons first so they are always reachable without scrolling.
 	if _sel_slot == "":

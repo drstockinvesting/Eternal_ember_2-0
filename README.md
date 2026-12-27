@@ -82,6 +82,13 @@ godot --headless --import
 godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
 ```
 
+Inventory pictures are renders in `assets/gear`. After changing gear models or adding an item kind (`Loot.art_id` names them), refresh them; this one needs a window:
+
+```bash
+godot --path . --rendering-method forward_plus -s tools/make_gear_art.gd    # add "-- ring_band" for just one
+godot --headless --import
+```
+
 The in-game menus are cut from the title screen's stone. After changing `assets/title`, run `godot --headless --path . -s tools/make_menu_art.gd` to refresh `assets/menu`. Menu colours, buttons and sliders are in `scripts/ui/ui.gd`; the doorway is `scripts/ui/menu_frame.gd` and `shaders/menu_frame.gdshader`.
 
 The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.

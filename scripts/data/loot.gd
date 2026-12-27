@@ -58,6 +58,7 @@ const ARMORS := {
 	"leather": {"model": "Rogue_Hooded", "armor": 9.0, "bonus": ["crit", 0.03], "chest": ["Jerkin", "Shadowcloak"], "helm": ["Cowl", "Mask"], "gloves": ["Handwraps"], "boots": ["Softboots"]},
 	"robe": {"model": "Mage", "armor": 7.0, "bonus": ["skill_dmg", 0.07], "chest": ["Vestment", "Robe"], "helm": ["Circlet", "Pointed Hat"], "gloves": ["Wraps"], "boots": ["Sandals"]},
 }
+const JEWELS := {"amulet": ["Pendant", "Reliquary", "Locket"], "ring": ["Band", "Signet", "Loop"]}
 const SLOT_ARMOR := {"helm": 0.7, "chest": 1.25, "gloves": 0.5, "boots": 0.55}
 const PREFIX: Array[String] = ["Smouldering", "Ashen", "Grim", "Forsaken", "Gilded", "Vicious", "Hallowed", "Dread", "Kindled", "Umbral", "Savage", "Pale", "Sovereign", "Cruel"]
 const SUFFIX: Array[String] = ["of Cinders", "of the Wake", "of Ruin", "of the Long Night", "of Thorns", "of the Pyre", "of Echoes", "of the Fallen King", "of Hunger", "of the Vigil"]
@@ -120,10 +121,10 @@ static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot :
 			base_name = w.models[it.model][rng.randi() % w.models[it.model].size()]
 			it.base["damage"] = snappedf(w.dmg * pow(1.13, ilvl - 1) * mult * rng.randf_range(0.93, 1.08), 0.1)
 		"amulet":
-			base_name = ["Pendant", "Reliquary", "Locket"][rng.randi() % 3]
+			base_name = JEWELS.amulet[rng.randi() % 3]
 			it.base["hp"] = _roll("hp", ilvl, rng, mult)
 		"ring":
-			base_name = ["Band", "Signet", "Loop"][rng.randi() % 3]
+			base_name = JEWELS.ring[rng.randi() % 3]
 			it.base["dmg_pct"] = _roll("dmg_pct", ilvl, rng, mult)
 		_:
 			it.cls = ARMORS.keys()[rng.randi() % ARMORS.size()]
@@ -173,6 +174,18 @@ static func item_stats(it: Dictionary) -> Dictionary:
 	for a: Array in it.affixes:
 		out[a[0]] = out.get(a[0], 0.0) + a[1] * (1.0 + 0.03 * it.plus)
 	return out
+
+
+## Which picture in assets/gear shows this item (made by tools/make_gear_art.gd). Helms and jewels differ by their
+## name, which every saved item already carries.
+static func art_id(it: Dictionary) -> String:
+	match it.slot:
+		"weapon": return "weapon_" + it.model
+		"chest", "gloves", "boots": return "%s_%s" % [it.slot, it.cls]
+	var kinds: Array = ARMORS[it.cls].helm if it.slot == "helm" else JEWELS[it.slot]
+	for k: String in kinds:
+		if it.name.contains(k): return "%s_%s" % [it.slot, k.to_snake_case()]
+	return "%s_%s" % [it.slot, kinds[0].to_snake_case()]
 
 
 static func upgrade_cost(it: Dictionary) -> Dictionary:
