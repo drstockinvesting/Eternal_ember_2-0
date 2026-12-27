@@ -7,7 +7,7 @@ Android first; the same project exports to iOS, macOS, Windows, Linux and web.
 
 ## The loop
 
-Rest at the Hearth, descend, fight through sealed rooms, clear the guardians or boss, take the portal down or bank your Embers at home.
+Rest at the Hearth, descend, fight through sealed rooms, clear the guardians or boss, take the stairs down or bank your Embers at home.
 Die and your Embers stay where you fell. Die again before reclaiming them and they are gone.
 
 - **Combat:** 3 weapon classes with their own combo trees, heavy branches, launchers, air juggles, plunges, stingers, mid-combo weapon swaps, jump and dodge cancels.

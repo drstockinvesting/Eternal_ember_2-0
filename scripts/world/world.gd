@@ -9,11 +9,18 @@ var theme := {}
 var rng := RandomNumberGenerator.new()
 var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
+var stairs := {}                            # "down" / "up" -> Transform3D at the foot of the flight on this floor, -Z leads along it
 var body := StaticBody3D.new()               # walls + floor: blocks everything incl. the camera
 var props := StaticBody3D.new()              # furniture: blocks bodies, never the camera
 var _walls := {}                            # [tile, dir] -> [kind, Transform3D], batched on flush
 var _batches := {}                          # chunk -> mesh name -> [Transform3D]
 var _chunks := {}
+var _pit := Rect2()                         # stairwell opening in the floor slab (x, z)
+var _pit_tiles: Array[Vector2i] = []
+var _stair_tiles: Array[Vector2i] = []
+var _arches := {}                            # [tile, dir] of the wall panels that stairs replace with an archway
+var _roof: MeshInstance3D                    # over the room behind the upper archway, hidden while the camera is behind it
+var _lid: Node3D                           # floor lying over a stairwell that has not opened yet
 var _cull_t := 0.0
 var _hero_light := OmniLight3D.new()
 var _torch_lights: Array[OmniLight3D] = []
@@ -125,10 +132,11 @@ func build_tiles() -> void:
 		var id := "floor_flag"
 		var r := rng.randf()
 		if tiles[t] == -1: id = "floor_dirt"
-		elif r < 0.06: id = "floor_tile_big_grate"
+		elif r < 0.06 and t not in _stair_tiles: id = "floor_tile_big_grate"
+		if t in _pit_tiles: continue
 		batch(id, t, Transform3D(Basis.IDENTITY, pos(t)))      # unrotated: the flagstones run on from tile to tile
 	var size := Vector2(hi - lo + Vector2i.ONE) * T
-	box(Vector3(size.x + 8, 2, size.y + 8), Transform3D(Basis.IDENTITY, Vector3((lo.x + hi.x + 1) * T * 0.5, -1.0, (lo.y + hi.y + 1) * T * 0.5)), body)
+	_floor_slab(Rect2(Vector2(lo) * T, size).grow(4.0))
 	var corners := {}
 	for t: Vector2i in tiles:
 		for d in DungeonGen.DIRS:
@@ -138,7 +146,8 @@ func build_tiles() -> void:
 			if d == Vector2i.DOWN or d == Vector2i.RIGHT: yaw += PI
 			var r := rng.randf()
 			var kind := "rib" if posmod(t.x + t.y, 3) == 0 else ("plain" if r < 0.6 else ("niche" if r < 0.86 else "ruin"))
-			_walls[[t, d]] = [kind, Transform3D(Basis(Vector3.UP, yaw), p)]
+			if _arches.has([t, d]): continue
+			_walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
 			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			corners[t + c] = true
@@ -149,6 +158,165 @@ func build_tiles() -> void:
 		if n == 3:
 			batch("pier", c, Transform3D(Basis.IDENTITY, Vector3(c.x * T, 0, c.y * T)))
 			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)), body)
+
+
+## Walkable ground: one slab, or four around a stairwell.
+func _floor_slab(r: Rect2) -> void:
+	var parts: Array[Rect2] = [r]
+	if _pit.has_area():
+		parts = [Rect2(r.position, Vector2(r.size.x, _pit.position.y - r.position.y)), Rect2(r.position.x, _pit.end.y, r.size.x, r.end.y - _pit.end.y),
+			Rect2(r.position.x, _pit.position.y, _pit.position.x - r.position.x, _pit.size.y), Rect2(_pit.end.x, _pit.position.y, r.end.x - _pit.end.x, _pit.size.y)]
+	for q in parts: box(Vector3(q.size.x, 2, q.size.y), Transform3D(Basis.IDENTITY, Vector3(q.get_center().x, -1.0, q.get_center().y)), body)
+
+
+# --- stairs ---------------------------------------------------------------------------------
+const STAIR_RUN := {"down": 8.0, "up": 5.4}
+
+## Reserves room for a flight that ends at the wall on side d of edge tile t. Call before build_tiles().
+func plan_stairs(kind: String, t: Vector2i, d: Vector2i) -> void:
+	var out := Vector3(d.x, 0, d.y)
+	var xf := Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), pos(t) + out * (T * 0.5 - STAIR_RUN[kind]))
+	stairs[kind] = xf
+	_arches[[t, d]] = true
+	_stair_tiles.append_array([t, t - d])
+	if kind == "down":
+		_pit_tiles = [t, t - d]
+		var a := xf * Vector3(-1.6, 0, 0)
+		var b := xf * Vector3(1.6, 0, -10.0)
+		_pit = Rect2(a.x, a.z, 0, 0).expand(Vector2(b.x, b.z))
+
+
+## True for points on the ground a flight takes up.
+func on_stairs(p: Vector3, margin := 0.0) -> bool:
+	for k: String in stairs:
+		var q: Vector3 = (stairs[k] as Transform3D).affine_inverse() * p
+		if absf(q.x) < 2.1 + margin and q.z < 0.2 + margin and q.z > -STAIR_RUN[k] - margin: return true
+	return false
+
+
+func _stone() -> ShaderMaterial:
+	return Art.material("world", theme.tint, Color.BLACK, {"moss": theme.moss, "wet": theme.wet})
+
+
+## Covers the stairwell with ordinary floor, and its archway with ordinary wall, until open_stairs().
+func seal_stairs() -> void:
+	_lid = StaticBody3D.new()
+	add_child(_lid)
+	var c := _pit.get_center()
+	box(Vector3(_pit.size.x, 2, _pit.size.y), Transform3D(Basis.IDENTITY, Vector3(c.x, -1.0, c.y)), _lid)
+	for t in _pit_tiles:
+		var m := MeshInstance3D.new()
+		m.mesh = Art.mesh("floor_flag")
+		m.material_override = _stone()
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.position = pos(t)
+		_lid.add_child(m)
+	var edge := (stairs.down as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -STAIR_RUN.down))
+	var wall := MeshInstance3D.new()
+	wall.mesh = Art.mesh("wall_%s_plain" % theme.wall)
+	wall.material_override = _stone()
+	wall.transform = edge
+	_lid.add_child(wall)
+	box(Vector3(T, 5, 1), edge * Transform3D(Basis.IDENTITY, Vector3.UP * 2.5), _lid)
+
+
+## Builds a planned flight: stone, light and collision (numbers match stairs_down / stairs_up in tools/bake_art.gd).
+func open_stairs(kind: String) -> void:
+	if _lid and kind == "down":
+		_lid.queue_free()
+		_lid = null
+	var xf: Transform3D = stairs[kind]
+	var node := Node3D.new()
+	node.transform = xf
+	add_child(node)
+	_stair_part(node, "stairs_%s_%s" % [kind, theme.wall], Vector3.ZERO)
+	var l := OmniLight3D.new()
+	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.2)
+	l.omni_range = 7.5
+	node.add_child(l)
+	if kind == "down":
+		l.light_energy = 4.0
+		l.position = Vector3(0, 0.5, -5.0)
+		_ramp(xf, Vector3(0, -0.02, -0.35), Vector3(0, -1.9, -6.5))
+		box(Vector3(3.2, 0.5, 3.6), xf * Transform3D(Basis.IDENTITY, Vector3(0, -2.15, -8.2)))
+		_passage(xf * Transform3D(Basis.IDENTITY, Vector3(0, -1.9, -7.5)))
+		_far_room(node, Vector3(0, -1.9, -15.1), 2.2)
+		for k: float in [-1.0, 1.0]:          # braziers low enough to be seen through the arch from the room above
+			_stair_part(node, "post_" + theme.wall, Vector3(k * 0.95, -1.9, -10.5), 0.6)
+			var f := Game.fx.flame(0.8, theme.torch)
+			node.add_child(f)
+			f.position = Vector3(k * 0.95, -1.1, -10.5)
+		var far := OmniLight3D.new()
+		far.light_color = l.light_color
+		far.light_energy = 4.0
+		far.omni_range = 5.5
+		far.position = Vector3(0, -0.4, -10.8)
+		node.add_child(far)
+		for k: float in [-1.0, 1.0]:
+			box(Vector3(0.5, 4.5, 8.0), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.85, -1.35, -4.0)), props)
+			var p := Vector3(k * 2.5, 0, 0.1)
+			_stair_part(node, "post_" + theme.wall, p)
+			box(Vector3(1.0, 1.4, 1.0), xf * Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.7))
+			var f := Game.fx.flame(1.0, theme.torch)
+			node.add_child(f)
+			f.position = p + Vector3.UP * 1.3
+	else:
+		l.light_energy = 3.0
+		l.position = Vector3(0, 3.4, -3.6)
+		_ramp(xf, Vector3(0, -0.02, 0.45), Vector3(0, 2.0, -3.5))
+		box(Vector3(3.2, 0.5, 3.4), xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.75, -5.2)))
+		_passage(xf * Transform3D(Basis.IDENTITY, Vector3(0, 2.0, -4.7)))
+		_far_room(node, Vector3(0, 2.0, -9.8), 1.5)
+		_roof = MeshInstance3D.new()
+		_roof.mesh = Art.mesh("floor_flag")
+		_roof.material_override = Art.material("world", Color(theme.tint.r, theme.tint.g, theme.tint.b) * 0.4, Color.BLACK, {"moss": theme.moss, "wet": 0.0})
+		_roof.transform = Transform3D(Basis.from_scale(Vector3(1.125, 1.0, 1.275)), Vector3(0, 5.0, -7.25))
+		node.add_child(_roof)
+		# Far taller than the stone, so nobody hops from the top step over the room wall.
+		for k: float in [-1.0, 1.0]: box(Vector3(0.5, 12.0, 5.4), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.85, 6.0, -2.6)), props)
+
+
+## Collision of an archway whose sill is at the origin: jambs, lintel, and a stop just inside the room beyond.
+## All on the props layer, since the camera may look through the arch from behind.
+func _passage(xf: Transform3D) -> void:
+	for k: float in [-1.0, 1.0]: box(Vector3(1.2, 12.0, 2.0), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.75, 6.0, -0.9)), props)
+	box(Vector3(4.2, 9.6, 1.1), xf * Transform3D(Basis.IDENTITY, Vector3(0, 7.15, -0.55)), props)
+	box(Vector3(4.2, 12.0, 0.6), xf * Transform3D(Basis.IDENTITY, Vector3(0, 6.0, -2.05)), props)
+
+
+## Furnishes the room seen through an archway. p = foot of its back wall, w = how far from the middle things may stand.
+func _far_room(node: Node3D, p: Vector3, w: float) -> void:
+	for a: Array in [["torch_mounted", Vector3(-w * 0.45, 1.5, 0.1), 0.0], ["torch_mounted", Vector3(w * 0.45, 1.5, 0.1), 0.0], ["barrel_large", Vector3(-w, 0, 0.9), 0.4], ["crates_stacked", Vector3(w, 0, 1.0), -0.3]]:
+		var m := MeshInstance3D.new()
+		m.mesh = Art.mesh(a[0])
+		m.material_override = Art.material("prop", theme.tint)
+		m.transform = Transform3D(Basis(Vector3.UP, a[2]) * (0.7 if a[0] != "torch_mounted" else 1.0), p + a[1])
+		node.add_child(m)
+		if a[0] == "torch_mounted":
+			var f := Game.fx.flame(1.0, theme.torch)
+			node.add_child(f)
+			f.position = m.position + Vector3(0, 0.55, 0.42)
+	var l := OmniLight3D.new()
+	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.55 if theme.torch.r < 0.9 else 0.2)
+	l.light_energy = 4.0
+	l.omni_range = 7.0
+	l.position = p + Vector3(0, 2.0, 1.8)
+	node.add_child(l)
+
+
+func _stair_part(to: Node3D, id: String, p: Vector3, size := 1.0) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = Art.mesh(id)
+	m.material_override = _stone()
+	m.position = p
+	m.scale = Vector3.ONE * size
+	to.add_child(m)
+
+
+## Smooth slope under the steps, from a (near) to b (far along -Z).
+func _ramp(xf: Transform3D, a: Vector3, b: Vector3) -> void:
+	var tilt := Basis(Vector3.RIGHT, atan2(b.y - a.y, a.z - b.z))
+	box(Vector3(3.2, 0.5, a.distance_to(b) + 0.1), xf * Transform3D(tilt, (a + b) * 0.5 - tilt.y * 0.25))
 
 
 func flush() -> void:
@@ -168,7 +336,7 @@ func flush() -> void:
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
 			var stone := id.begins_with("floor") or id.begins_with("wall") or id.begins_with("pier") or id.begins_with("post")
-			mi.material_override = Art.material("world", theme.tint, Color.BLACK, {"moss": theme.moss, "wet": theme.wet}) if stone else Art.material("prop", theme.tint)
+			mi.material_override = _stone() if stone else Art.material("prop", theme.tint)
 			if id.begins_with("floor"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mi)
 	_batches.clear()
@@ -241,6 +409,7 @@ func on_break(_p: Vector3) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(Game.player): _hero_light.position = Game.player.get_global_transform_interpolated().origin + Vector3(0, 3.4, 0.6)
+	if _roof and Game.camera: _roof.visible = (_roof.get_parent() as Node3D).to_local(Game.camera.cam.global_position).z > -4.5
 	_cull_t -= dt
 	if _cull_t > 0.0 or not is_instance_valid(Game.player): return
 	_cull_t = 0.25

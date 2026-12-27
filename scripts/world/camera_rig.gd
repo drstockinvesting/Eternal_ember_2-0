@@ -33,8 +33,9 @@ func kick(deg: float) -> void:
 	_kick = maxf(_kick, deg)
 
 
-func snap(p: Vector3, y: float) -> void:
+func snap(p: Vector3, y: float, lift := 0.0) -> void:
 	yaw = y
+	_lift = lift
 	pitch = -0.5
 	_pivot = p + Vector3.UP * 1.6
 	lock = null

@@ -32,6 +32,7 @@ application\/app_store_team_id=\"$TEAM\"/" export_presets.cfg
 
 OUT="build/$PLATFORM-store"; ARCHIVE="$OUT/EternalEmber.xcarchive"
 rm -rf "$OUT"; mkdir -p "$OUT"
+touch build/.gdignore   # or Godot imports the other platform's build and packs it into this one
 
 if [ "$PLATFORM" = ios ]; then
   "$GODOT" --headless --export-release iOS "$OUT/EternalEmber.ipa"
@@ -42,6 +43,9 @@ else
   mkdir -p "$ARCHIVE/Products/Applications"
   ditto -x -k "$OUT/EternalEmber.zip" "$ARCHIVE/Products/Applications"
   APP=$(ls -d "$ARCHIVE"/Products/Applications/*.app); PLIST="$APP/Contents/Info.plist"
+  # Godot only writes a minimum per chip; the App Store wants one LSMinimumSystemVersion. Use the higher (Apple silicon) one.
+  MIN=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersionByArchitecture:arm64" "$PLIST")
+  /usr/libexec/PlistBuddy -c "Delete :LSMinimumSystemVersionByArchitecture" -c "Add :LSMinimumSystemVersion string ${MIN%%.*}.0" "$PLIST"
   xattr -cr "$APP"
   # Godot does not sign here, so attach the sandbox entitlements; the upload re-signs and keeps them.
   codesign --force --deep --options runtime --entitlements tools/apple/macos.entitlements --sign - "$APP"

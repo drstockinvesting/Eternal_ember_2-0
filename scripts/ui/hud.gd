@@ -59,11 +59,11 @@ func _layout() -> void:
 	var r := size.x - maxf(_m.z, 14.0)
 	var b := size.y - maxf(_m.w, 10.0)
 	_btns = {
-		"light": [Vector2(r - 104, b - 104), 66.0], "heavy": [Vector2(r - 236, b - 74), 48.0], "dodge": [Vector2(r - 220, b - 186), 48.0],
-		"jump": [Vector2(r - 112, b - 238), 42.0], "guard": [Vector2(r - 340, b - 66), 46.0], "skill1": [Vector2(r - 322, b - 168), 40.0], "skill2": [Vector2(r - 304, b - 266), 40.0],
-		"ember": [Vector2(r - 208, b - 292), 40.0], "swap": [Vector2(r - 42, b - 312), 32.0], "lock": [Vector2(r - 42, b - 390), 28.0],
-		"flask": [Vector2(maxf(_m.x, 14.0) + 330, b - 48), 36.0],
-		"menu": [Vector2(r - 40, 44 + _m.y), 28.0], "pause": [Vector2(r - 108, 44 + _m.y), 28.0],
+		"light": [Vector2(r - 52, b - 42), 40.0], "guard": [Vector2(r - 158, b - 42), 27.0], "heavy": [Vector2(r - 143, b - 97), 27.0],
+		"dodge": [Vector2(r - 102, b - 136), 27.0], "jump": [Vector2(r - 46, b - 148), 27.0], "skill1": [Vector2(r - 214, b - 77), 21.0], "skill2": [Vector2(r - 190, b - 135), 21.0],
+		"ember": [Vector2(r - 145, b - 180), 21.0], "swap": [Vector2(r - 87, b - 204), 21.0], "lock": [Vector2(r - 24, b - 214), 19.0],
+		"flask": [Vector2(r - 244, b - 28), 25.0],
+		"menu": [Vector2(r - 24, 30 + _m.y), 19.0], "pause": [Vector2(r - 90, 30 + _m.y), 19.0],
 	}
 
 
@@ -370,12 +370,12 @@ func _draw_prompt() -> void:
 func _circle_btn(n: String, on: bool, c: Color, cd := 0.0) -> void:
 	var b: Array = _btns[n]
 	var held := _has(n)
-	draw_circle(b[0], b[1], Color(0.06, 0.045, 0.06, 0.62 if not held else 0.85), true, -1.0, true)
+	draw_circle(b[0], b[1], Color(0.06, 0.045, 0.06, 0.5 if not held else 0.85), true, -1.0, true)
 	if cd > 0.0:
 		var pts := PackedVector2Array([b[0]])
 		for i in 25: pts.append(b[0] + Vector2.from_angle(-PI / 2 + TAU * cd * i / 24.0) * (b[1] - 2.0))
 		draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
-	draw_arc(b[0], b[1], 0, TAU, 40, Color(c, 0.95 if on else 0.3), 3.0 if not held else 5.0, true)
+	draw_arc(b[0], b[1], 0, TAU, 40, Color(c, 0.75 if on else 0.3), 1.6 if not held else 5.0, true)
 
 
 func _draw_touch(p: Player) -> void:
@@ -394,16 +394,17 @@ func _draw_touch(p: Player) -> void:
 		_circle_btn(n, on, Ui.EMBER if n == "light" else w)
 		Glyph.draw(self, n, _btns[n][0], _btns[n][1] * 0.52, w if on else Color(w, 0.6))
 	_circle_btn("flask", p.flasks > 0, Color(1.0, 0.6, 0.2))
-	Glyph.draw(self, "flask", _btns.flask[0], 18, Color(1.0, 0.65, 0.25) if p.flasks > 0 else Color(w, 0.3))
-	_txt(Ui.bold, _btns.flask[0] + Vector2(18, 26), str(p.flasks), 20, Color.WHITE)
+	var fr: float = _btns.flask[1]
+	Glyph.draw(self, "flask", _btns.flask[0], fr * 0.5, Color(1.0, 0.65, 0.25) if p.flasks > 0 else Color(w, 0.3))
+	_txt(Ui.bold, _btns.flask[0] + Vector2(0.5, 0.72) * fr, str(p.flasks), roundi(fr * 0.56), Color.WHITE)
 	_circle_btn("ember", p.gauge >= 100.0, Color(1.0, 0.5, 0.15), 1.0 - p.gauge / 100.0 if p.ember_t <= 0.0 else 0.0)
-	Glyph.draw(self, "ember", _btns.ember[0], 21, Color(1.0, 0.65, 0.25) if p.gauge >= 100.0 else Color(w, 0.45))
+	Glyph.draw(self, "ember", _btns.ember[0], _btns.ember[1] * 0.525, Color(1.0, 0.65, 0.25) if p.gauge >= 100.0 else Color(w, 0.45))
 	for i in 2:
 		var id: String = Game.profile.slots[i]
 		var n := "skill%d" % (i + 1)
 		var cdk: float = p.cds[i] / Skills.ACTIVE[id].cd if id != "" else 0.0
 		_circle_btn(n, id != "" and cdk <= 0.0, Color(0.55, 0.75, 1.0), cdk)
-		if id != "": Glyph.draw(self, id, _btns[n][0], 21, Color(0.75, 0.88, 1.0) if cdk <= 0.0 else Color(w, 0.35))
+		if id != "": Glyph.draw(self, id, _btns[n][0], _btns[n][1] * 0.525, Color(0.75, 0.88, 1.0) if cdk <= 0.0 else Color(w, 0.35))
 
 
 func _draw_slots(p: Player) -> void:

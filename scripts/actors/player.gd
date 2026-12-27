@@ -28,6 +28,7 @@ var cds: Array[float] = [0.0, 0.0]
 var style := 0.0
 var combo := 0
 var control := true
+var walk := Vector3.ZERO      ## scripted stroll while control is off (stairs)
 var god := false             ## tests only
 
 var _at := 0.0               # animation-time cursor of current move
@@ -144,7 +145,7 @@ func airborne() -> bool:
 # --- input -------------------------------------------------------------------
 func _wish() -> Vector3:
 	if not control:
-		return Vector3.ZERO
+		return walk
 	var v := Controls.move_vector()
 	return Game.camera.basis_flat() * Vector3(v.x, 0, v.y) if Game.camera else Vector3(v.x, 0, v.y)
 

@@ -1,6 +1,6 @@
 class_name Dungeon
 extends World
-## A playable floor: rooms seal on entry, waves spawn, rewards drop, exit portal opens.
+## A playable floor: rooms seal on entry, waves spawn, rewards drop, the stairs down open.
 
 signal floor_cleared
 
@@ -25,6 +25,7 @@ var _wave_t := 0.0
 var _barriers: Array[Node3D] = []
 var _spawn_q: Array = []
 var _spawned := 0
+var _way_down := 0             # 0 sealed, 1 opening, 2 open
 
 
 func build(lvl: int, seed_v: int) -> void:
@@ -35,7 +36,13 @@ func build(lvl: int, seed_v: int) -> void:
 	rng.seed = seed_v + 99
 	theme = Foes.theme(lvl)
 	setup_environment()
+	var back: Vector2i = (rooms[0].cell - rooms[rooms[0].links[0]].cell).clampi(-1, 1)      # arrive facing the way on
+	_plan_flight("up", rooms[0], back)
+	_plan_flight("down", rooms[layout.exit], Vector2i.UP)
 	build_tiles()
+	open_stairs("up")
+	seal_stairs()
+	add_interactable(stairs.up * Vector3(0, 1.0, -2.6), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 3.9)
 	for r in rooms:
 		r["cleared"] = r.type in ["start", "treasure", "shrine"]
 		_decorate(r)
@@ -47,6 +54,23 @@ func build(lvl: int, seed_v: int) -> void:
 
 func center(r: Dictionary) -> Vector3:
 	return Vector3((r.rect.position.x + r.rect.size.x * 0.5) * T, 0, (r.rect.position.y + r.rect.size.y * 0.5) * T)
+
+
+## Stairs stand in the middle of a wall without a doorway, the preferred side first. A room with four doorways gets them beside one.
+func _plan_flight(kind: String, r: Dictionary, prefer: Vector2i) -> void:
+	var rect: Rect2i = r.rect
+	var c: Vector2i = r.center
+	for d: Vector2i in [prefer, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var t := _edge(rect, c, d)
+		if not tiles.has(t + d):
+			plan_stairs(kind, t, d)
+			return
+	plan_stairs(kind, _edge(rect, c + Vector2i.RIGHT * 2, Vector2i.DOWN), Vector2i.DOWN)
+
+
+func _edge(rect: Rect2i, c: Vector2i, d: Vector2i) -> Vector2i:
+	if d.x == 0: return Vector2i(c.x, rect.position.y if d.y < 0 else rect.end.y - 1)
+	return Vector2i(rect.position.x if d.x < 0 else rect.end.x - 1, c.y)
 
 
 func room_at(p: Vector3) -> int:
@@ -74,7 +98,7 @@ func _decorate(r: Dictionary) -> void:
 	for e: Array in edges:
 		var t: Vector2i = e[0]
 		var d: Vector2i = e[1]
-		if tiles.has(t + d): continue
+		if tiles.has(t + d) or t in _stair_tiles: continue
 		var lane: bool = t.x in [c.x, c.x - 1] or t.y in [c.y, c.y - 1]
 		n += 1
 		if n % 4 == 1:
@@ -104,6 +128,7 @@ func _decorate(r: Dictionary) -> void:
 
 func _pillar(corner: Vector2i) -> void:
 	var p := Vector3(corner.x * T, 0, corner.y * T)
+	if on_stairs(p, 1.0): return
 	batch("pier", corner, Transform3D(Basis.IDENTITY, p))
 	box(Vector3(1.5, 5, 1.5), Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.5))
 
@@ -210,6 +235,7 @@ func _physics_process(dt: float) -> void:
 			var inner := Rect2(Vector2(r.rect.position) * T, Vector2(r.rect.size) * T).grow(-2.2)
 			if inner.has_point(Vector2(p.global_position.x, p.global_position.z)): _begin(r)
 	if active_room >= 0: _run_encounter(dt)
+	if _way_down == 1: _open_way_down()
 
 
 func _begin(r: Dictionary) -> void:
@@ -370,8 +396,8 @@ func _finish() -> void:
 	Sfx.play("levelup", -6.0)
 	if r.type in ["boss", "guardian"]:
 		cleared_exit = true
-		_chest(center(r) + Vector3(0, 0, -5), true, Loot.RARE if r.type == "boss" else Loot.MAGIC)
-		_portal(center(r) + Vector3(0, 0, 4))
+		_chest(center(r) + (stairs.down as Transform3D).basis.z * 5.0, true, Loot.RARE if r.type == "boss" else Loot.MAGIC)
+		_way_down = 1
 		floor_cleared.emit()
 		Game.hud.banner("FLOOR %d CLEARED" % level, Color(1.0, 0.8, 0.4), "The way down is open")
 	else:
@@ -380,28 +406,15 @@ func _finish() -> void:
 	Game.save_game()
 
 
-func _portal(p: Vector3) -> void:
-	var m := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.25
-	tm.outer_radius = 1.5
-	tm.rings = 24
-	tm.ring_segments = 8
-	m.mesh = tm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = theme.torch
-	mat.emission_enabled = true
-	mat.emission = theme.torch
-	mat.emission_energy_multiplier = 2.0
-	m.material_override = mat
-	m.position = p + Vector3.UP * 1.7
-	m.rotation.x = PI / 2
-	add_child(m)
-	var q := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(4.4, 4.4)
-	q.mesh = qm
-	q.material_override = Game.fx.glow_mat(theme.torch)
-	q.position = m.position
-	add_child(q)
-	add_interactable(p, "Enter portal", func() -> void: Game.main.portal_menu(), 3.0)
+## The slab over the stairwell gives way once nobody is standing on it.
+func _open_way_down() -> void:
+	if on_stairs(Game.player.global_position, 0.7): return
+	_way_down = 2
+	open_stairs("down")
+	var xf: Transform3D = stairs.down
+	for c in get_children():
+		if c is LootDrop and on_stairs(c.global_position, 0.3): c.global_position = xf * Vector3(randf_range(-2.0, 2.0), 0, 2.2)
+	for k in 3: Game.fx.burst(xf * Vector3(0, 0.2, -1.5 - k * 2.4), Color(0.5, 0.46, 0.42), 16, 5.0, 3.0, 0.8, Vector3.UP, 80.0, 7.0)
+	Game.camera.shake(0.5)
+	Sfx.play("break", -2.0, 0.1)
+	add_interactable(xf * Vector3(0, 0, -4.0), "Descend", func() -> void: Game.main.portal_menu(), 5.2)

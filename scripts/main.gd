@@ -102,20 +102,60 @@ func _load_world(n: int) -> void:
 		camera.snap(start, atan2(-to.x, -to.z))
 
 
-func go(n: int) -> void:
+## Changes floor. The hero takes the stairs out if standing by them, and arrives on the matching flight.
+func go(n: int, arrive := true) -> void:
 	if _busy: return
 	_busy = true
 	menus.close()
+	hud.prompt = ""
 	player.control = false
+	var out := "down" if n > level else "up"
+	if world.stairs.has(out) and world.nearest_interactable(player.global_position).get("label", "") == ("Descend" if out == "down" else "Climb to the Hearth"):
+		await _leave_by(world.stairs[out], -8.6 if out == "down" else -5.9)
 	await _fade_to(1.0)
+	player.walk = Vector3.ZERO
 	_load_world(n)
 	player.restore()
 	Game.save_game()
+	var flight: Transform3D
+	if arrive:
+		flight = world.stairs["up" if n > 0 else "down"]
+		var step := flight * (Vector3(0, 2.0, -5.9) if n > 0 else Vector3(0, -1.85, -8.6))
+		player.teleport(step, atan2(flight.basis.z.x, flight.basis.z.z))
+		camera.snap(step, atan2(-flight.basis.z.x, -flight.basis.z.z), 0.75 if n > 0 else 0.0)
 	for i in 2: await get_tree().process_frame
-	player.control = true
 	_fade_to(0.0, 0.6)
 	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), "Floor %d" % n)
+	if arrive: await _stroll(flight * Vector3(0, 0, 1.4 if n > 0 else 2.8), 3.5)
+	player.walk = Vector3.ZERO
+	player.control = true
 	_busy = false
+
+
+## Walks to the head of the flight, around the parapet if need be, and starts along it.
+func _leave_by(flight: Transform3D, far: float) -> void:
+	camera.lock = null
+	var at := flight.affine_inverse() * player.global_position
+	if absf(at.x) > 1.3 and at.z < 1.0: await _stroll(flight * Vector3(signf(at.x) * 3.8, 0, 1.4), 1.2)
+	if absf(at.x) > 0.8 or at.z > 0.8: await _stroll(flight * Vector3(0, 0, 0.8), 1.2)
+	var tw := create_tween().set_parallel().set_trans(Tween.TRANS_SINE)
+	tw.tween_property(camera, "yaw", camera.yaw + angle_difference(camera.yaw, atan2(flight.basis.z.x, flight.basis.z.z)), 0.9)
+	if far < -4.0: tw.tween_property(camera, "pitch", -0.75, 0.9)      # look down the steps
+	_stroll(flight * Vector3(0, 0, minf(far, (flight.affine_inverse() * player.global_position).z)), 3.5)
+	await get_tree().create_timer(1.1).timeout
+
+
+## Scripted walk toward a point; gives up after `limit` seconds so a blocked path can never hang the game.
+func _stroll(to: Vector3, limit: float) -> void:
+	var here := world
+	while limit > 0.0 and world == here and player.state != Player.S.DEAD:
+		var d := to - player.global_position
+		d.y = 0.0
+		if d.length() < 0.35: break
+		player.walk = d.normalized() * 0.62
+		await get_tree().physics_frame
+		limit -= get_physics_process_delta_time()
+	if world == here: player.walk = Vector3.ZERO
 
 
 func _on_floor_cleared() -> void:

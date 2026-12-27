@@ -57,6 +57,7 @@ func refresh() -> void:
 		"skills": _skills()
 		"gate": _gate()
 		"portal": _portal()
+		"climb": _climb()
 		"pause": _pause()
 		"settings": _settings()
 		"controls": _controls()
@@ -153,7 +154,7 @@ func _pause() -> void:
 			Game.main.go(0)))
 	v.add_child(Ui.button("Save and exit to title", func() -> void:
 		Game.main.close_menu()
-		if Game.main.level > 0: await Game.main.go(0)
+		if Game.main.level > 0: await Game.main.go(0, false)
 		Game.main.title()))
 
 
@@ -353,7 +354,7 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 	return p
 
 
-# --- gate / portal -------------------------------------------------------------------------------
+# --- stairs -------------------------------------------------------------------------------
 func _gate() -> void:
 	_gate_floor = clampi(_gate_floor, 1, Game.profile.max_floor)
 	if not _host.has_meta("init"):
@@ -401,6 +402,14 @@ func _portal() -> void:
 		Game.main.close_menu()
 		Game.main.go(0), Vector2(0, 58)))
 	v.add_child(Ui.button("Not yet", func() -> void: Game.main.close_menu()))
+
+
+func _climb() -> void:
+	var v := _center_panel("The Stair Up")
+	v.add_child(_confirm_button("Return to the Hearth", "Abandon this floor? Tap again", func() -> void:
+		Game.main.close_menu()
+		Game.main.go(0)))
+	v.add_child(Ui.button("Stay", func() -> void: Game.main.close_menu()))
 
 
 # --- equipment / forge ------------------------------------------------------------------------------
