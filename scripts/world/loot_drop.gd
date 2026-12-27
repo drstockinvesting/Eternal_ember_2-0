@@ -47,7 +47,7 @@ func _ready() -> void:
 	orb.position.y = 0.45
 	add_child(orb)
 	if item.slot == "weapon":
-		var w: Node3D = load("res://assets/weapons/%s.gltf" % item.model).instantiate()
+		var w := Art.node(item.model)
 		w.rotation_degrees = Vector3(0, 0, 155)
 		w.position.y = 1.15
 		add_child(w)

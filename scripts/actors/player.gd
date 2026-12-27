@@ -105,12 +105,12 @@ func refresh_gear() -> void:
 		return
 	_gear_key = key
 	var clip := model.anim.current_animation if model.anim else "Idle"
-	model.setup(ch.get("model", "Knight"), false)
-	if model.helmet:
-		if not helm.is_empty() and helm.rarity >= Loot.RARE:
-			model.set_tint(Color.WHITE.lerp(Loot.COLORS[helm.rarity], 0.45), model.helmet)
-	if model.cape and not ch.is_empty() and ch.rarity >= Loot.MAGIC:
-		model.set_tint(Loot.COLORS[ch.rarity].lerp(Color.WHITE, 0.25), model.cape)
+	model.rim = Color(0.5, 0.36, 0.22)
+	model.setup(ch.get("model", "Knight"))
+	if not helm.is_empty() and helm.rarity >= Loot.RARE:
+		model.set_tint(Color.WHITE.lerp(Loot.COLORS[helm.rarity], 0.45), "helmet")
+	if not ch.is_empty() and ch.rarity >= Loot.MAGIC:
+		model.set_tint(Loot.COLORS[ch.rarity].lerp(Color.WHITE, 0.25), "cape")
 	var tint := Color.WHITE
 	var glow := Color.BLACK
 	var trail := Color(1.0, 0.72, 0.42)

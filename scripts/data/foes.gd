@@ -63,10 +63,10 @@ const ELITE := {
 }
 
 const THEMES: Array[Dictionary] = [
-	{"name": "The Hollow Crypt", "fog": Color(0.045, 0.055, 0.11), "ambient": Color(0.44, 0.47, 0.6), "sun": Color(0.76, 0.82, 1.0), "torch": Color(1.0, 0.58, 0.22), "banner": "banner_blue", "tint": Color(0.96, 0.96, 1.0)},
-	{"name": "The Cinder Halls", "fog": Color(0.13, 0.045, 0.02), "ambient": Color(0.6, 0.46, 0.4), "sun": Color(1.0, 0.8, 0.66), "torch": Color(1.0, 0.42, 0.12), "banner": "banner_red", "tint": Color(1.0, 0.84, 0.76)},
-	{"name": "The Drowned Vault", "fog": Color(0.02, 0.085, 0.085), "ambient": Color(0.42, 0.52, 0.53), "sun": Color(0.76, 0.96, 0.94), "torch": Color(0.55, 0.95, 0.72), "banner": "banner_green", "tint": Color(0.92, 1.0, 0.98)},
-	{"name": "The Pale Abyss", "fog": Color(0.075, 0.03, 0.12), "ambient": Color(0.5, 0.45, 0.6), "sun": Color(0.88, 0.8, 1.0), "torch": Color(0.8, 0.42, 1.0), "banner": "banner_patternC_white", "tint": Color(0.94, 0.86, 1.0)},
+	{"name": "The Hollow Crypt", "wall": "ashlar", "moss": Color(0.08, 0.1, 0.04, 0.8), "wet": 0.5, "fog": Color(0.012, 0.017, 0.032), "ambient": Color(0.38, 0.44, 0.6), "sun": Color(0.6, 0.72, 1.0), "torch": Color(1.0, 0.58, 0.22), "banner": "banner_blue", "tint": Color(0.96, 0.96, 1.0)},
+	{"name": "The Cinder Halls", "wall": "brick", "moss": Color(0.035, 0.028, 0.025, 1.0), "wet": 0.0, "fog": Color(0.045, 0.014, 0.006), "ambient": Color(0.56, 0.42, 0.38), "sun": Color(1.0, 0.7, 0.52), "torch": Color(1.0, 0.42, 0.12), "banner": "banner_red", "tint": Color(1.0, 0.84, 0.76)},
+	{"name": "The Drowned Vault", "wall": "rock", "moss": Color(0.05, 0.12, 0.05, 1.0), "wet": 1.0, "fog": Color(0.006, 0.026, 0.026), "ambient": Color(0.36, 0.5, 0.5), "sun": Color(0.6, 0.92, 0.9), "torch": Color(0.55, 0.95, 0.72), "banner": "banner_green", "tint": Color(0.92, 1.0, 0.98)},
+	{"name": "The Pale Abyss", "wall": "ashlar", "moss": Color(0.1, 0.03, 0.05, 0.9), "wet": 0.7, "fog": Color(0.024, 0.01, 0.038), "ambient": Color(0.46, 0.42, 0.58), "sun": Color(0.8, 0.72, 1.0), "torch": Color(0.8, 0.42, 1.0), "banner": "banner_patternC_white", "tint": Color(0.94, 0.86, 1.0)},
 ]
 
 

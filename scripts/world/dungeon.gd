@@ -88,7 +88,8 @@ func _decorate(r: Dictionary) -> void:
 			var p := pos(t) + Vector3(d.x, 0, d.y) * 0.7 + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
 			var id: String = ["barrel_large", "crates_stacked", "box_large", "keg_decorated", "box_stacked"][rng.randi() % 5]
 			var node := MeshInstance3D.new()
-			node.mesh = mesh_of(id)
+			node.mesh = Art.mesh(id)
+			node.material_override = Art.material("prop")
 			node.position = p
 			node.rotation.y = rng.randf() * TAU
 			add_child(node)
@@ -105,12 +106,16 @@ func _decorate(r: Dictionary) -> void:
 
 func _pillar(corner: Vector2i) -> void:
 	var p := Vector3(corner.x * T, 0, corner.y * T)
-	batch("pillar_decorated", corner, Transform3D(Basis.IDENTITY, p))
+	batch("pier", corner, Transform3D(Basis.IDENTITY, p))
 	box(Vector3(1.5, 5, 1.5), Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.5))
 
 
 func _chest(p: Vector3, gold: bool, min_rarity := 0) -> void:
-	var c := scene_of("chest_gold" if gold else "chest")
+	var cid := "chest_gold" if gold else "chest"
+	var c := Art.node(cid)
+	var lid := Art.node(cid + "_lid")
+	lid.transform = lid.mesh.get_meta("origin")
+	c.add_child(lid)
 	add_child(c)
 	c.position = p + Vector3.UP * 0.05
 	c.scale = Vector3.ONE * 1.1
@@ -118,7 +123,7 @@ func _chest(p: Vector3, gold: bool, min_rarity := 0) -> void:
 	var it := add_interactable(p, "Open chest", Callable())
 	it.fn = func() -> void:
 		interactables.erase(it)
-		for l: Node3D in c.find_children("*lid*", "Node3D", true, false): create_tween().tween_property(l, "rotation:x", -1.9, 0.35).set_trans(Tween.TRANS_BACK)
+		create_tween().tween_property(lid, "rotation:x", -1.9, 0.35).set_trans(Tween.TRANS_BACK)
 		Sfx.play("break", -4.0)
 		Game.fx.burst(p + Vector3.UP, Color(1, 0.8, 0.35), 26, 7.0, 1.4, 0.7, Vector3.UP, 45.0)
 		for k in (3 if gold else 2): drop(p, _roll(maxi(min_rarity, Loot.MAGIC if gold and k == 0 else 0)))
@@ -128,7 +133,7 @@ func _chest(p: Vector3, gold: bool, min_rarity := 0) -> void:
 
 
 func _shrine(p: Vector3) -> void:
-	batch("column", tile_at(p), Transform3D(Basis.IDENTITY.scaled(Vector3(1.4, 1, 1.4)), p))
+	batch("post", tile_at(p), Transform3D(Basis.IDENTITY, p))
 	box(Vector3(1, 2, 1), Transform3D(Basis.IDENTITY, p + Vector3.UP))
 	var f := Game.fx.flame(1.7, Color(0.5, 0.75, 1.0))
 	add_child(f)

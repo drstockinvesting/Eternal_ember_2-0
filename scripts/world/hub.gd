@@ -6,14 +6,14 @@ var spawn := Vector3.ZERO
 
 
 func build() -> void:
-	theme = {"fog": Color(0.055, 0.035, 0.055), "ambient": Color(0.52, 0.44, 0.52), "sun": Color(1.0, 0.8, 0.62), "torch": Color(1.0, 0.55, 0.2), "tint": Color(0.95, 0.88, 0.86)}
+	theme = {"fog": Color(0.02, 0.014, 0.014), "ambient": Color(0.42, 0.44, 0.56), "sun": Color(0.62, 0.7, 1.0), "torch": Color(1.0, 0.5, 0.18), "tint": Color(1.0, 0.96, 0.92), "wall": "ashlar", "moss": Color(0.09, 0.1, 0.05, 0.6), "wet": 0.3}
 	rng.seed = 4242
 	setup_environment()
 	for x in 7:
 		for y in 7: tiles[Vector2i(x, y)] = 0
 	for y in range(-2, 0):
 		for x in [3, 2, 4]: tiles[Vector2i(x, y)] = 0
-	build_tiles("floor_tile_large")
+	build_tiles()
 	for t: Array in [[Vector2i(1, 0), Vector2i.UP], [Vector2i(5, 0), Vector2i.UP], [Vector2i(0, 3), Vector2i.LEFT], [Vector2i(6, 3), Vector2i.RIGHT], [Vector2i(1, 6), Vector2i.DOWN], [Vector2i(5, 6), Vector2i.DOWN]]:
 		torch(t[0], t[1], t[0].y != 6)
 	for t: Array in [[Vector2i(0, 1), Vector2i.LEFT], [Vector2i(0, 5), Vector2i.LEFT], [Vector2i(6, 1), Vector2i.RIGHT], [Vector2i(6, 5), Vector2i.RIGHT], [Vector2i(3, 6), Vector2i.DOWN]]:
@@ -23,7 +23,7 @@ func build() -> void:
 	for i in 9:
 		var a := TAU * i / 9.0
 		batch("rubble_half", Vector2i(3, 3), Transform3D(Basis(Vector3.UP, -a).scaled(Vector3.ONE * 0.15), c + Vector3(cos(a), 0, sin(a)) * 1.25))
-	var sword: Node3D = load("res://assets/weapons/sword_2handed.gltf").instantiate()
+	var sword := Art.node("sword_2handed", "prop", Color.WHITE, Color(0.35, 0.09, 0.02))
 	add_child(sword)
 	sword.position = c + Vector3.UP * 1.75
 	sword.rotation_degrees = Vector3(180, 25, 7)
@@ -69,8 +69,8 @@ func build() -> void:
 	gl.omni_range = 9.0
 	gl.position = g + Vector3(0, 2, 1.5)
 	add_child(gl)
-	batch("pillar_decorated", Vector2i(2, -1), Transform3D(Basis.IDENTITY, Vector3(10.6, 0, -4.4)))
-	batch("pillar_decorated", Vector2i(4, -1), Transform3D(Basis.IDENTITY, Vector3(17.4, 0, -4.4)))
+	batch("pier", Vector2i(2, -1), Transform3D(Basis.IDENTITY, Vector3(10.6, 0, -4.4)))
+	batch("pier", Vector2i(4, -1), Transform3D(Basis.IDENTITY, Vector3(17.4, 0, -4.4)))
 	add_interactable(g, "Descend", func() -> void: Game.main.open_menu("gate"), 4.2)
 	flush()
 	spawn = Vector3(14, 0, 19.5)
@@ -80,7 +80,7 @@ func build() -> void:
 func _npc(m: String, p: Vector3, yaw: float, weapon: String, clip: String) -> void:
 	var a := ActorModel.new()
 	add_child(a)
-	a.setup(m, true)
+	a.setup(m)
 	a.equip(weapon)
 	a.loop(clip)
 	a.position = p
