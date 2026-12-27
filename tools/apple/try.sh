@@ -11,10 +11,11 @@ show() {
 }
 if [ "$1" = ios ]; then
   xcodebuild -project "$OUT/EternalEmber.xcodeproj" -scheme EternalEmber -configuration Release -sdk iphonesimulator \
-    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/sim" ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | grep -v "ld: warning"
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$OUT/sim" ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO -quiet 2>&1 | { grep -v "ld: warning" || true; }
   APP=$(ls -d "$OUT"/sim/Build/Products/*-iphonesimulator/*.app)
   ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
-  DEV=$(xcrun simctl list devices available | grep -m1 -E 'iPhone .*Pro ' | grep -oE '[0-9A-F-]{36}')
+  DEV=$(xcrun simctl list devices available | awk '/iPhone .*Pro \(/ && !d {match($0, /[0-9A-F-]{36}/); d = substr($0, RSTART, 36)} END {print d}')
+  echo "Simulator: $DEV"
   xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b >/dev/null
   xcrun simctl install "$DEV" "$APP"
   xcrun simctl launch "$DEV" "$ID"
@@ -22,7 +23,7 @@ if [ "$1" = ios ]; then
   xcrun simctl io "$DEV" screenshot "$OUT/shot.png"
   show
   plutil -p "$APP/Info.plist"
-  xcrun simctl spawn "$DEV" launchctl list | grep "$ID" || { echo "The game is no longer running" >&2; exit 1; }
+  xcrun simctl spawn "$DEV" launchctl list | grep -F "$ID" || { echo "The game is no longer running" >&2; exit 1; }
 else
   APP=$(ls -d "$OUT"/EternalEmber.xcarchive/Products/Applications/*.app)
   BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
