@@ -53,7 +53,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 - **Android:** `tools/setup_android_export.sh` then `godot --headless --export-debug Android build/EternalEmber.apk`. This is debug-signed for sideloading. The Play Store needs your own release key and an AAB (Gradle) build.
 - **iOS:** needs a Mac with Xcode and an Apple Developer team ID in the preset.
-- **Web:** `tools/build_web.sh` writes a ready-to-host site to `build/web-site`. The start page is `web/index.html`; it also pauses the game when the browser takes the mouse back on Esc. To try it locally, run `python3 -m http.server -d build/web-site`. In a browser, guard with L: Ctrl+W closes the tab.
+- **Web:** `tools/build_web.sh` writes a ready-to-host site to `build/web-site`, with the game split into parts under 32 MB. The start page is `web/index.html`; it also pauses the game when the browser takes the mouse back on Esc. To try it locally, run `python3 -m http.server -d build/web-site`. In a browser, guard with L: Ctrl+W closes the tab.
 - **macOS / Windows / Linux:** `godot --headless --export-release <name> <path>`. Desktop builds are not notarized or signed for distribution.
 
 ## Layout
@@ -66,8 +66,20 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 | `scripts/ui/` | HUD with touch controls, menus |
 | `scripts/autoload/` | Game state and saves, input, audio |
 | `web/` | Start page and loader for the browser version |
-| `tools/` | Asset pipeline, audio synthesis, icon, strike-frame measurement |
+| `tools/` | Art pipeline (below), audio synthesis, icon, strike-frame measurement |
 
 ## Credits
 
-Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0. Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
+Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
+
+## Changing the look
+
+```
+python3 tools/fetch_surfaces.py /tmp/scans         # CC0 photo scans; swap any material in PICKS
+python3 tools/make_surfaces.py /tmp/scans          # pack + colour grade -> assets/surfaces (texture arrays)
+godot --headless --import
+godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
+```
+
+The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.
+Palette, lighting, wall type, growth and wetness per dungeon are in `THEMES` in `scripts/data/foes.gd`.

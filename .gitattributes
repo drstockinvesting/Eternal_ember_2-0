@@ -4,3 +4,5 @@
 *.ogg binary
 *.wav binary
 *.glb binary
+*.scn binary
+*.res binary

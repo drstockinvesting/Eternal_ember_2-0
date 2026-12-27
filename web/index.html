@@ -36,11 +36,12 @@ p{margin:0 0 16px}
 <script>{
 const go=document.getElementById('go'),cover=document.getElementById('cover'),canvas=document.getElementById('canvas');
 const fail=e=>{console.error(e);cover.hidden=false;cover.style.display='';go.disabled=true;go.textContent='Could not start: '+(e?.message||e)};
-// The engine is stored in two parts because of the host's per-file size limit; join them as they stream in.
-const real=window.fetch.bind(window),PARTS=['engine-0.bin','engine-1.bin'];
+// Engine and game data are stored in two parts each because of the host's per-file size limit; join them as they stream in.
+const real=window.fetch.bind(window),JOIN={'index.wasm':['engine-0.bin','engine-1.bin'],'game.bin':['game-0.bin','game-1.bin']};
 window.fetch=(u,o)=>{
-  if(typeof u!=='string'||!u.endsWith('index.wasm'))return real(u,o);
-  return Promise.all(PARTS.map(p=>real(p))).then(rs=>{
+  const name=typeof u==='string'?Object.keys(JOIN).find(k=>u.endsWith(k)):null;
+  if(!name)return real(u,o);
+  return Promise.all(JOIN[name].map(p=>real(p))).then(rs=>{
     const bad=rs.find(r=>!r.ok);if(bad)throw new Error('download failed ('+bad.status+')');
     let i=0,rd=rs[0].body.getReader();
     return new Response(new ReadableStream({async pull(c){for(;;){
@@ -48,7 +49,7 @@ window.fetch=(u,o)=>{
       if(!done)return c.enqueue(value);
       if(++i===rs.length)return c.close();
       rd=rs[i].body.getReader();
-    }}}),{headers:{'Content-Type':'application/wasm'}});
+    }}}),{headers:{'Content-Type':name==='index.wasm'?'application/wasm':'application/octet-stream'}});
   });
 };
 // Browsers release the mouse on Esc without telling the game. Pause then, and recapture on the next click.
@@ -65,11 +66,16 @@ document.addEventListener('pointerlockchange',()=>{
 canvas.addEventListener('pointerdown',e=>{if(want&&e.pointerType==='mouse'&&!document.pointerLockElement)grab()});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 
+// Phones: fill the screen and turn sideways where the browser allows it.
+const full=()=>{
+  if(!matchMedia('(pointer:coarse)').matches)return;
+  document.documentElement.requestFullscreen?.({navigationUI:'hide'})?.then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});
+};
 const missing=Engine.getMissingFeatures({threads:false});
 if(missing.length)fail('this browser lacks '+missing.join(', '));
 else{
   const engine=new Engine({args:[],canvas,canvasResizePolicy:2,executable:'index',mainPack:'game.bin',focusCanvas:false,gdextensionLibs:[],fileSizes:{'game.bin':__PCK_SIZE__,'index.wasm':__WASM_SIZE__}});
   engine.startGame({onProgress(a,b){if(b>0)go.textContent=a<b?'Loading '+Math.floor(a/b*100)+'%':'Starting'}})
-    .then(()=>{go.disabled=false;go.textContent='Play';go.onclick=()=>{cover.style.display='none';canvas.focus()}},fail);
+    .then(()=>{go.disabled=false;go.textContent='Play';go.onclick=()=>{full();cover.style.display='none';canvas.focus()}},fail);
 }
 }</script></body></html>

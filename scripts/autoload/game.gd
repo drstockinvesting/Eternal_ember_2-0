@@ -132,7 +132,9 @@ func apply_settings() -> void:
 	var q: int = setting("quality")
 	var vp := get_viewport()
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
-	vp.scaling_3d_scale = [0.7, 0.85 if OS.has_feature("mobile") else 1.0, 1.0][q]
+	var phone := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var web := phone and OS.has_feature("web")       # browsers render at the full pixel density of the screen
+	vp.scaling_3d_scale = [0.45 if web else 0.7, 0.6 if web else 0.85 if phone else 1.0, 0.85 if web else 1.0][q]
 	var ui: float = setting("ui")
 	get_window().content_scale_factor = ui if ui > 0.0 else (1.25 if Controls.touch else 1.0)
 	Engine.max_fps = 60 if OS.has_feature("mobile") else 0

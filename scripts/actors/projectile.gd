@@ -28,7 +28,7 @@ func _ready() -> void:
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var c: Color = o.get("color", Color(1.0, 0.5, 0.15))
 	if kind == "arrow":
-		var a: Node3D = load("res://assets/weapons/arrow.gltf").instantiate()
+		var a := Art.node("arrow")
 		a.scale = Vector3.ONE * 1.6
 		a.rotation.x = PI / 2.0
 		add_child(a)

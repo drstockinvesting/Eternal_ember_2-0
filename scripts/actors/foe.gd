@@ -77,7 +77,7 @@ func _ready() -> void:
 	var tint: Color = data.get("tint", Color.WHITE)
 	if not elite.is_empty():
 		tint = Color.WHITE.lerp(Foes.ELITE[elite[0]].color, 0.65)
-	model.setup(data.model, not boss, tint)
+	model.setup(data.model, tint)
 	model.scale = Vector3.ONE * sc
 	model.equip(data.get("weapon", ""))
 	model.equip(data.get("weapon_l", data.get("shield", "")), true)

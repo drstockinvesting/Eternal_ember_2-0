@@ -7,6 +7,7 @@ var only: PackedStringArray = []
 func _ready() -> void:
 	Game.save_enabled = false
 	Game.profile = Game.new_profile()
+	if OS.has_environment("Q"): Game.profile.settings.quality = int(OS.get_environment("Q"))
 	Game.recompute()
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0: out = a[0]
@@ -73,6 +74,33 @@ func run() -> void:
 		room(3, "boss")
 		await wait(3.4)
 		await shot("boss")
+	if want("lineup"):          # close-up of every character model under dungeon light
+		for lv in ([1, 4, 7, 10] if only.has("themes") else [1]):
+			m._load_world(lv)
+			var d: Dungeon = m.world
+			d.set_physics_process(false)
+			var c := d.center(d.rooms[0])
+			Game.player.teleport(c + Vector3(0, 0, 2.2), 0.0)
+			var names := ["Barbarian", "Skeleton_Warrior", "Knight", "Rogue_Hooded", "Skeleton_Rogue", "Mage", "Skeleton_Minion", "Skeleton_Mage"]
+			var arms := ["axe_2handed", "Skeleton_Axe", "sword_2handed_color", "dagger", "Skeleton_Blade", "staff", "Skeleton_Blade", "Skeleton_Staff"]
+			for i in names.size():
+				var a := ActorModel.new()
+				d.add_child(a)
+				a.setup(names[i])
+				a.equip(arms[i])
+				a.loop("Idle_Combat" if i % 2 else "2H_Melee_Idle")
+				a.position = c + Vector3((i - 3.5) * 1.5, 0, -1.0 - (i % 2) * 0.7)
+			var cam := Camera3D.new()
+			d.add_child(cam)
+			cam.position = c + Vector3(0, 1.9, 5.2)
+			cam.look_at(c + Vector3(0, 1.0, -1.0))
+			cam.fov = 58
+			cam.make_current()
+			Game.player.visible = false
+			Game.hud.visible = false
+			await wait(0.5)
+			await shot("lineup%d" % lv)
+		Game.hud.visible = true
 	if want("menus"):
 		m._load_world(0)
 		Game.profile.embers = 5000
