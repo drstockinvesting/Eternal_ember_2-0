@@ -22,6 +22,7 @@ func _ready() -> void:
 	_layouts()
 	_moves()
 	_foes()
+	_looks()
 	_depths()
 	_hazards()
 	_save()
@@ -216,6 +217,37 @@ func _moves() -> void:
 			ok(m.e <= lib.get_animation(m.a).length + 0.01, "clip length %s/%s" % [cls, id])
 			for k in ["L", "H"]:
 				if m[k] != "": ok(Moves.has(cls, m[k]), "chain %s/%s -> %s" % [cls, id, m[k]])
+
+
+func _looks() -> void:
+	var first := {1: "crypt", 7: "cinder", 13: "ossuary", 19: "vault", 25: "library", 31: "abyss", 37: "roots", 43: "court", 49: "crypt", 55: "cinder", 61: "ossuary", 67: "vault", 73: "library", 79: "abyss", 85: "roots", 91: "court", 97: "heart"}
+	var want := ""
+	for n in range(1, 101):
+		want = first.get(n, want)
+		var t := Looks.theme(n)
+		ok(t.id == want and t.ruined == (n >= 49 and n <= 96), "floor %d is %s%s" % [n, t.id, ", ruined" if t.ruined else ""])
+	ok(range(101, 400).all(func(n: int) -> bool: return Looks.theme(n).ruined), "past floor 100 the ruined regions go round")
+	ok(Looks.theme(101).id == "crypt" and Looks.theme(148).id == "court" and Looks.theme(149).id == "crypt", "from the first to the last and over again")
+	ok(Looks.first_floor("roots") == 37 and Looks.first_floor("roots", true) == 85 and Looks.first_floor("heart", true) == 97, "looks can be found by name")
+	var landmarks := {}
+	var sets := {}
+	for i in Looks.ALL.size():
+		for ruin: bool in ([false, true] if i < 8 else [false]):
+			var t := Looks.make(Looks.ALL[i], ruin)
+			if not ruin: landmarks[t.landmark] = true
+			sets[t.breakables] = true
+			var need: Array = [t.floor, t.path, t.sconce, t.hang, t.landmark, "stump", "pier_" + t.wall, "post_" + t.wall, "stairs_down_" + t.wall, "stairs_up_" + t.wall] + t.breakables + t.bits.map(func(b: Array) -> String: return b[0])
+			for k: String in ["plain", "rib", "niche", "ruin"]: need.append("wall_%s_%s" % [t.wall, k])
+			if t.carpet != "": need.append_array([t.carpet, "carpet_torn"])
+			for id: String in need:
+				if id == "stump":
+					if not ruin: continue
+					id = "pier_%s_broken" % t.wall
+				if not ResourceLoader.exists(Art.DIR + id + ".res"): ok(false, "%s needs %s" % [t.id, id])
+			# Marks of attacks and red flashes are orange-red: no floor may be lit or grown over in the same colour
+			if t.id not in ["cinder", "heart"]: ok(t.torch.g > 0.36 and t.torch.g > t.torch.r * 0.42, "%s light leaves danger marks readable" % t.id)
+	ok(landmarks.size() == 9 and not landmarks.has(""), "a landmark for every look")
+	ok(sets.size() == 9, "breakables of its own for every look")
 
 
 func _foes() -> void:

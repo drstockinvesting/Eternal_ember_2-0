@@ -17,7 +17,8 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers. Chest armor changes your character's body.
 - **Sets:** 8 of them (two per armor type) with 2, 4 and 5-piece bonuses, in five slots: helm, chest, gloves, boots, amulet. Two are built around room hazards. They drop from floor 20, about 3 pieces a floor, and lean toward the set you wear most: a full set takes about 4 floors, one you have picked out about 6.
 - **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
-- **Floors:** endless, procedurally generated, 4 themes. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
+- **Floors:** endless, procedurally generated. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
+- **Regions:** a new look every 6 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court. From floor 49 the hero passes through them again in ruins: darker, more broken, the light changed. Floors 97 to 100 are the Shattered Heart. Past 100 the ruined regions go round again.
 - **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
 
 ## Controls
@@ -50,6 +51,10 @@ godot res://tests/play.tscn -- 40                                           # pl
 godot res://tests/play.tscn -- 60 water                                     # the same, with rising water in every hazard room
 godot res://tests/play.tscn -- 60 frost grave                               # the same, wearing a full set: vanguard storm cinder warlord grave glass sky dusk
 godot res://tests/play.tscn -- 40 sky 4                                     # only 4 pieces of it
+godot res://tests/play.tscn -- ossuary                                      # the first floor of a look: crypt cinder ossuary vault library abyss roots court heart
+godot res://tests/play.tscn -- ossuary ruined                               # the same place on the second visit
+godot --headless --fixed-fps 60 res://tests/regions.tscn                    # builds floors of every look; landmarks and clear paths
+godot res://tests/looks.tscn -- /tmp/shots 13 61                            # pictures of those floors (ROOM=boss, HAZARD=fire, DANGER=1, CLOSE=1, Q=0)
 godot --headless --fixed-fps 60 res://tests/hazards.tscn                    # room hazards: every effect, every way to end one
 godot --headless --fixed-fps 60 res://tests/sets.tscn                       # set bonuses that act in play
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
@@ -73,7 +78,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 | Path | What |
 |---|---|
-| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
+| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `looks.gd` how each region looks, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
 | `scripts/actors/` | Player, enemies, shared character model, projectiles |
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
@@ -92,6 +97,8 @@ python3 tools/fetch_surfaces.py /tmp/scans         # CC0 photo scans; swap any m
 python3 tools/make_surfaces.py /tmp/scans          # pack + colour grade -> assets/surfaces (texture arrays)
 godot --headless --import
 godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
+python3 tools/make_surfaces.py keep marble glass   # redraw only these surfaces; the drawn ones need no scans
+godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions
 ```
 
 Inventory pictures are renders in `assets/gear`. After changing gear models or adding an item kind (`Loot.art_id` names them), refresh them; this one needs a window:
@@ -104,4 +111,4 @@ godot --headless --import
 The in-game menus are cut from the title screen's stone. After changing `assets/title`, run `godot --headless --path . -s tools/make_menu_art.gd` to refresh `assets/menu`. Menu colours, buttons and sliders are in `scripts/ui/ui.gd`; the doorway is `scripts/ui/menu_frame.gd` and `shaders/menu_frame.gdshader`.
 
 The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.
-Palette, lighting, wall type, growth and wetness per dungeon are in `THEMES` in `scripts/data/foes.gd`.
+Palette, lighting, walls, floor, props, breakables and landmark of each region, and what changes when it is in ruins, are in `scripts/data/looks.gd`. The pieces themselves (bookshelves, roots, marble, ice, landmarks) are built in `tools/bake_looks.gd`. Keep floors and light away from red: attack warnings are orange-red and must stand out.

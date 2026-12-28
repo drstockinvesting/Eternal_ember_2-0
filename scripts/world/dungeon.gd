@@ -28,6 +28,7 @@ var _spawn_q: Array = []
 var _spawned := 0
 var _way_down := 0             # 0 sealed, 1 opening, 2 open
 var hazards: Array = []        # from Hazards.plan, plus {on, seen, nodes, lit}
+var landmarks: Array[Vector3] = []
 var _reserved := {}            # wall tiles kept clear for a switch
 var _lifted_t := -10.0
 
@@ -38,7 +39,8 @@ func build(lvl: int, seed_v: int) -> void:
 	rooms = layout.rooms
 	tiles = layout.tiles
 	rng.seed = seed_v + 99
-	theme = Foes.theme(lvl)
+	dress.seed = hash([seed_v, "look"])
+	theme = Looks.theme(lvl)
 	setup_environment()
 	_plan_way_up(rooms[0])
 	_plan_way_down(rooms[layout.exit])
@@ -126,32 +128,97 @@ func _decorate(r: Dictionary) -> void:
 			torch(t, d, lights < want)
 			lights += 1
 		elif n % 4 == 2:
-			banner(theme.banner, t, d)
+			banner(theme.hang, t, d)
 		elif not lane and r.type != "start" and rng.randf() < 0.7:
 			var p := pos(t) + Vector3(d.x, 0, d.y) * 0.7 + Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4))
-			var id: String = ["barrel_large", "crates_stacked", "box_large", "keg_decorated", "box_stacked"][rng.randi() % 5]
+			var id: String = theme.breakables[rng.randi() % theme.breakables.size()]
 			var node := MeshInstance3D.new()
 			node.mesh = Art.mesh(id)
-			node.material_override = Art.material("prop")
+			node.material_override = Art.material("prop", theme.tint)
 			node.position = p
 			node.rotation.y = rng.randf() * TAU
 			add_child(node)
 			breakables.append({"pos": p, "node": node, "shape": box(Vector3(1.6, 2, 1.6), Transform3D(Basis.IDENTITY, p + Vector3.UP))})
 	if rect.size.x >= 7 and rect.size.y >= 7 and r.type != "boss":
 		for o in [Vector2i(1, 1), Vector2i(rect.size.x - 1, 1), Vector2i(1, rect.size.y - 1), Vector2i(rect.size.x - 1, rect.size.y - 1)]:
-			if rng.randf() < 0.55: _pillar((rect.position + o + Vector2i(1 if o.x == 1 else -1, 1 if o.y == 1 else -1)))
+			var corner: Vector2i = rect.position + o + Vector2i(1 if o.x == 1 else -1, 1 if o.y == 1 else -1)
+			var pillar := rng.randf() < 0.55
+			if corner == _landmark_corner(r): _landmark(corner)
+			elif pillar: _pillar(corner)
 	elif r.type == "boss":
 		for o in [Vector2i(2, 2), Vector2i(7, 2), Vector2i(2, 7), Vector2i(7, 7)]: _pillar(rect.position + o)
 	match r.type:
 		"treasure": _chest(center(r), true)
 		"shrine": _shrine(center(r))
+	_scatter(r)
 
 
 func _pillar(corner: Vector2i) -> void:
 	var p := Vector3(corner.x * T, 0, corner.y * T)
 	if on_stairs(p, 1.0): return
-	batch("pier", corner, Transform3D(Basis.IDENTITY, p))
+	batch("stump" if dress.randf() < theme.broken else "pier", corner, Transform3D(Basis.IDENTITY, p))
 	box(Vector3(1.5, 5, 1.5), Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.5))
+
+
+## The corner of a big room where its landmark stands, out of the way of doorways, stairs and braziers. NONE if it has none.
+## Rooms with a hazard have none: nothing there may hide the marks on the floor.
+func _landmark_corner(r: Dictionary) -> Vector2i:
+	const NONE := Vector2i(99999, 0)
+	if theme.landmark == "" or r.type not in ["combat", "elite", "guardian"]: return NONE
+	for h: Dictionary in hazards:
+		if r.id in h.rooms: return NONE
+	var rect: Rect2i = r.rect
+	var all: Array[Vector2i] = [rect.position + Vector2i(2, 2), Vector2i(rect.end.x - 2, rect.position.y + 2), Vector2i(rect.position.x + 2, rect.end.y - 2), rect.end - Vector2i(2, 2)]
+	var first := absi(hash([layout.seed, "mark", r.id])) % 4
+	for i in 4:
+		var c := all[(first + i) % 4]
+		if absi(c.x - r.center.x) < 2 or absi(c.y - r.center.y) < 2: continue       # right beside the way from door to door
+		if not on_stairs(Vector3(c.x * T, 0, c.y * T), 2.5): return c
+	return NONE
+
+
+func _landmark(corner: Vector2i) -> void:
+	var p := Vector3(corner.x * T, 0, corner.y * T)
+	var turn := Basis(Vector3.UP, (dress.randi() % 4) * PI / 2)
+	if theme.ruined:       # half sunk and leaning
+		turn = Basis(Vector3(dress.randf() - 0.5, 0, dress.randf() - 0.5).normalized(), 0.13) * turn
+		p.y = -0.25
+	landmarks.append(p)
+	batch(theme.landmark, corner, Transform3D(turn, p))
+	box(Vector3(2.6, 5, 2.6), Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.5))
+	if theme.mark_light <= 0.0: return
+	var l := OmniLight3D.new()
+	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.2)
+	l.light_energy = theme.mark_light * (0.6 if theme.ruined else 1.0)
+	l.omni_range = 8.0
+	l.position = p + Vector3.UP * 3.2
+	add_child(l)
+	_mark_lights.append(l)
+
+
+## What lies about on the ground, and the carpets of the court. None of it gets in anyone's way.
+func _scatter(r: Dictionary) -> void:
+	var rect: Rect2i = r.rect
+	var c: Vector2i = r.center
+	var clear := hazards.any(func(h: Dictionary) -> bool: return r.id in h.rooms)      # nothing may cover the marks of a hazard
+	for x in range(rect.position.x, rect.end.x):
+		for y in range(rect.position.y, rect.end.y):
+			var t := Vector2i(x, y)
+			for b: Array in theme.bits:
+				if dress.randf() < b[1] and t not in _stair_tiles and not clear:
+					var o := Vector3(dress.randf_range(-1.0, 1.0), 0, dress.randf_range(-1.0, 1.0))
+					batch(b[0], t, Transform3D(Basis(Vector3.UP, dress.randf() * TAU), pos(t) + o))
+			if theme.carpet == "" or clear: continue
+			if x == c.x and y not in [c.y, c.y - 1]: _carpet(t, Vector3(-T * 0.5, 0, 0), 0.0, r, Vector2i(x, rect.position.y - 1 if y < c.y else rect.end.y))
+			if y == c.y and x not in [c.x, c.x - 1]: _carpet(t, Vector3(0, 0, -T * 0.5), PI / 2, r, Vector2i(rect.position.x - 1 if x < c.x else rect.end.x, y))
+
+
+## One length of carpet on the way from the middle of a room to a doorway, if there is one at `door`.
+func _carpet(t: Vector2i, off: Vector3, yaw: float, _r: Dictionary, door: Vector2i) -> void:
+	if not tiles.has(door) or on_stairs(pos(t) + off, 1.0): return
+	if dress.randf() < (0.3 if theme.ruined else 0.12): return
+	var torn: bool = theme.ruined or dress.randf() < 0.45
+	batch("carpet_torn" if torn else "carpet", t, Transform3D(Basis(Vector3.UP, yaw + (PI if dress.randf() < 0.5 else 0.0)), pos(t) + off))
 
 
 func _chest(p: Vector3, gold: bool, min_rarity := 0) -> void:
@@ -359,7 +426,7 @@ func _brazier(h: Dictionary, p: Vector3) -> void:
 	it["brazier"] = h
 	it.fn = func() -> void:
 		interactables.erase(it)
-		var f := Game.fx.flame(1.4, theme.torch)
+		var f := _fire(1.4)
 		add_child(f)
 		f.position = p + Vector3.UP * 1.3
 		Game.fx.burst(p + Vector3.UP * 1.5, theme.torch, 18, 5.0, 1.4, 0.5)
@@ -509,6 +576,7 @@ func _seal(r: Dictionary) -> void:
 				sm.shader = load("res://shaders/flame.gdshader")
 				sm.set_shader_parameter("barrier", 1.0)
 				sm.set_shader_parameter("color", theme.torch)
+				sm.set_shader_parameter("cold", theme.cold)
 				m.material_override = sm
 				m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				b.add_child(m)

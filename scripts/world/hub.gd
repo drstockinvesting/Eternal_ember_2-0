@@ -6,7 +6,7 @@ var spawn := Vector3.ZERO
 
 
 func build() -> void:
-	theme = {"fog": Color(0.02, 0.014, 0.014), "ambient": Color(0.46, 0.46, 0.52), "sun": Color(0.72, 0.77, 0.95), "torch": Color(1.0, 0.5, 0.18), "tint": Color(1.0, 0.96, 0.92), "wall": "ashlar", "moss": Color(0.18, 0.18, 0.11, 0.5), "wet": 0.3}
+	theme = Looks.make({"fog": Color(0.02, 0.014, 0.014), "ambient": Color(0.46, 0.46, 0.52), "sun": Color(0.72, 0.77, 0.95), "torch": Color(1.0, 0.5, 0.18), "tint": Color(1.0, 0.96, 0.92), "wall": "ashlar", "moss": Color(0.18, 0.18, 0.11, 0.5), "wet": 0.3})
 	rng.seed = 4242
 	setup_environment()
 	for x in 7:

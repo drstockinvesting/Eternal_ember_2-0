@@ -527,7 +527,7 @@ func _gate() -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h.add_child(l)
 	h.add_child(_step(1, f < Game.profile.max_floor))
-	var info: Array = [[Foes.theme(f).name, Ui.TEXT]]
+	var info: Array = [[Looks.theme(f).name + (", in ruins" if Looks.ruined(f) else ""), Ui.TEXT]]
 	if f % 3 == 0: info.append(["Boss: " + Foes.BOSSES[Foes.boss_for(f)].name, Color("ff9a52")])
 	var lost: Dictionary = Game.profile.lost
 	if not lost.is_empty(): info.append(["%s lost Embers burn on floor %d" % [Loot.short(lost.amount), lost.floor], Color(0.55, 1.0, 0.66)])

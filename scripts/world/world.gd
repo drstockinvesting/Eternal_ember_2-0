@@ -7,6 +7,7 @@ const T := 4.0
 var tiles := {}
 var theme := {}
 var rng := RandomNumberGenerator.new()
+var dress := RandomNumberGenerator.new()     # dice for looks alone, so that they never change what a floor holds
 var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
 var stairs := {}                            # "down" / "up" -> Transform3D where the flight leaves this floor, -Z leads along it
@@ -23,6 +24,7 @@ var _lid: Node3D                           # floor lying over a stairwell that h
 var _cull_t := 0.0
 var _hero_light := OmniLight3D.new()
 var _torch_lights: Array[OmniLight3D] = []
+var _mark_lights: Array[OmniLight3D] = []    # one at each landmark that gives light
 var torches: Array[Vector3] = []             # every wall torch, lit or merely burning
 var gloom := 0.0                             # 0..1, how far a hazard has swallowed the light around the hero
 var _env: Environment
@@ -47,6 +49,7 @@ func chunk_of(t: Vector2i) -> Vector2i:
 
 func batch(id: String, t: Vector2i, xf: Transform3D) -> void:
 	if id in ["pier", "post"]: id += "_" + theme.wall
+	elif id == "stump": id = "pier_%s_broken" % theme.wall
 	var c := chunk_of(t)
 	if not _batches.has(c): _batches[c] = {}
 	if not _batches[c].has(id): _batches[c][id] = []
@@ -133,10 +136,10 @@ func build_tiles() -> void:
 	for t: Vector2i in tiles:
 		lo = lo.min(t)
 		hi = hi.max(t)
-		var id := "floor_flag"
+		var id: String = theme.floor
 		var r := rng.randf()
-		if tiles[t] == -1: id = "floor_dirt"
-		elif r < 0.06 and t not in _stair_tiles: id = "floor_tile_big_grate"
+		if tiles[t] == -1: id = theme.path
+		elif r < 0.06 and theme.grates and t not in _stair_tiles: id = "floor_tile_big_grate"
 		if t in _pit_tiles: continue
 		batch(id, t, Transform3D(Basis.IDENTITY, pos(t)))      # unrotated: the flagstones run on from tile to tile
 	var size := Vector2(hi - lo + Vector2i.ONE) * T
@@ -151,6 +154,7 @@ func build_tiles() -> void:
 			var r := rng.randf()
 			var kind := "rib" if posmod(t.x + t.y, 3) == 0 else ("plain" if r < 0.6 else ("niche" if r < 0.86 else "ruin"))
 			if _arches.has([t, d]): continue
+			if dress.randf() < theme.ruin_walls: kind = "ruin"
 			_walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
 			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
@@ -204,7 +208,12 @@ func solid_ground(p: Vector3) -> bool:
 
 
 func _stone() -> ShaderMaterial:
-	return Art.material("world", theme.tint, Color.BLACK, {"moss": theme.moss, "wet": theme.wet})
+	return Art.material("world", theme.tint, Color.BLACK, {"moss": theme.moss, "wet": theme.wet, "dirt": theme.dirt, "snow": theme.snow})
+
+
+## A flame in this look's colour.
+func _fire(size: float) -> MeshInstance3D:
+	return Game.fx.flame(size, theme.torch, theme.cold)
 
 
 ## Covers the stairwell with ordinary floor, and its archway with ordinary wall, until open_stairs().
@@ -215,7 +224,7 @@ func seal_stairs() -> void:
 	box(Vector3(_pit.size.x, 2, _pit.size.y), Transform3D(Basis.IDENTITY, Vector3(c.x, -1.0, c.y)), _lid)
 	for t in _pit_tiles:
 		var m := MeshInstance3D.new()
-		m.mesh = Art.mesh("floor_flag")
+		m.mesh = Art.mesh(theme.floor)
 		m.material_override = _stone()
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.position = pos(t)
@@ -252,7 +261,7 @@ func open_stairs(kind: String) -> void:
 		_far_room(node, Vector3(0, -1.9, -15.1), 2.2)
 		for k: float in [-1.0, 1.0]:          # braziers low enough to be seen through the arch from the room above
 			_stair_part(node, "post_" + theme.wall, Vector3(k * 0.95, -1.9, -10.5), 0.6)
-			var f := Game.fx.flame(0.8, theme.torch)
+			var f := _fire(0.8)
 			node.add_child(f)
 			f.position = Vector3(k * 0.95, -1.1, -10.5)
 		var far := OmniLight3D.new()
@@ -266,7 +275,7 @@ func open_stairs(kind: String) -> void:
 			var p := Vector3(k * 2.5, 0, 0.1)
 			_stair_part(node, "post_" + theme.wall, p)
 			box(Vector3(1.0, 1.4, 1.0), xf * Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.7))
-			var f := Game.fx.flame(1.0, theme.torch)
+			var f := _fire(1.0)
 			node.add_child(f)
 			f.position = p + Vector3.UP * 1.3
 	else:
@@ -317,11 +326,12 @@ func _far_room(node: Node3D, p: Vector3, w: float) -> void:
 
 func _mounted_torch(node: Node3D, p: Vector3) -> void:
 	var m := MeshInstance3D.new()
-	m.mesh = Art.mesh("torch_mounted")
+	m.mesh = Art.mesh(theme.sconce)
 	m.material_override = Art.material("prop", theme.tint)
 	m.position = p
 	node.add_child(m)
-	var f := Game.fx.flame(1.0, theme.torch)
+	if theme.flame <= 0.0: return
+	var f := _fire(theme.flame * 0.9)
 	node.add_child(f)
 	f.position = p + Vector3(0, 0.55, 0.42)
 
@@ -360,7 +370,7 @@ func flush() -> void:
 			mi.multimesh = mm
 			var stone := id.begins_with("floor") or id.begins_with("wall") or id.begins_with("pier") or id.begins_with("post")
 			mi.material_override = _stone() if stone else Art.material("prop", theme.tint)
-			if id.begins_with("floor"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if id.begins_with("floor") or id.begins_with("bits") or id.begins_with("carpet"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mi)
 	_batches.clear()
 
@@ -380,18 +390,20 @@ func torch(t: Vector2i, d: Vector2i, light: bool) -> void:
 	_flat(t, d)
 	var p := pos(t) + Vector3(d.x, 0, d.y) * (T * 0.5 - 0.5) + Vector3.UP * 2.1
 	var yaw := atan2(-d.x, -d.y)
-	batch("torch_mounted", t, Transform3D(Basis(Vector3.UP, yaw), p))
-	var f := Game.fx.flame(1.1, theme.torch)
-	add_child(f)
-	f.position = p + Vector3(-d.x, 0, -d.y) * 0.42 + Vector3.UP * 0.55
-	torches.append(f.position)
+	batch(theme.sconce, t, Transform3D(Basis(Vector3.UP, yaw), p))
+	var tip := p + Vector3(-d.x, 0, -d.y) * 0.42 + Vector3.UP * 0.55
+	if theme.flame > 0.0:
+		var f := _fire(theme.flame)
+		add_child(f)
+		f.position = tip
+	torches.append(tip)
 	if light:
 		var l := OmniLight3D.new()
 		l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.55 if theme.torch.r < 0.9 else 0.2)     # vivid flame, believable light
 		l.light_energy = 6.0
 		l.omni_range = 15.0
 		l.omni_attenuation = 1.2
-		l.position = f.position + Vector3(-d.x, 0.3, -d.y) * 0.8
+		l.position = tip + Vector3(-d.x, 0.3, -d.y) * 0.8
 		add_child(l)
 		_torch_lights.append(l)
 
@@ -423,7 +435,7 @@ func strike(p: Vector3, fwd: Vector3, reach: float, cos_arc: float) -> void:
 			b.node.queue_free()
 			b.shape.queue_free()
 			Sfx.play_at("break", b.pos)
-			Game.fx.burst(b.pos + Vector3.UP * 0.7, Color(0.5, 0.33, 0.18), 18, 7.0, 1.8, 0.6, Vector3.UP, 80.0, 16.0)
+			Game.fx.burst(b.pos + Vector3.UP * 0.7, theme.debris, 18, 7.0, 1.8, 0.6, Vector3.UP, 80.0, 16.0)
 			on_break(b.pos)
 
 
@@ -445,6 +457,7 @@ func _process(dt: float) -> void:
 		var o := (Vector2(c) + Vector2(0.5, 0.5)) * DungeonGen.CELL * T
 		_chunks[c].visible = o.distance_to(Vector2(p.x, p.z)) < 82.0
 	var flick := Time.get_ticks_msec() * 0.001
+	for l in _mark_lights: l.visible = l.global_position.distance_to(p) < 30.0
 	for l in _torch_lights:
 		l.visible = l.global_position.distance_to(p) < 34.0
 		l.light_energy = 6.0 + sin(flick * 9.0 + l.position.x) * 0.5

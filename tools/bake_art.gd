@@ -1,11 +1,15 @@
 extends SceneTree
 ## Turns the flat-colour KayKit (CC0) models into PBR-ready meshes, and builds the dungeon masonry.
-##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs)
+##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs, "-- looks" for only what tools/bake_looks.gd makes)
 ## Per triangle: palette swatch -> material layer + graded colour. Per vertex: ray-cast ambient occlusion,
 ## box-projected UVs in metres and tangents. Characters lose the oversized toy head.
 
-enum { ASHLAR, BRICK, FLAG, DIRT, WOOD, METAL, LEATHER, CLOTH, BONE, ROCK }
-const SCALE: Array[float] = [0.25, 0.25, 0.25, 0.3, 0.45, 0.8, 0.9, 2.2, 0.7, 0.25]   # UV per metre
+enum { ASHLAR, BRICK, FLAG, DIRT, WOOD, METAL, LEATHER, CLOTH, BONE, ROCK, MACRO, OSSUARY, BOOKS, BARK, MARBLE, GLASS }
+const LAYERS: Array[String] = ["wall_ashlar", "wall_brick", "floor_flag", "dirt", "wood", "metal", "leather", "cloth", "bone", "wall_rock", "macro", "ossuary", "books", "bark", "marble", "glass"]
+const SCALE: Array[float] = [0.25, 0.25, 0.25, 0.3, 0.45, 0.8, 0.9, 2.2, 0.7, 0.25, 0.25, 0.25, 0.25, 0.3, 0.25, 0.25]   # UV per metre
+const BASE := {WOOD: Color(0.4, 0.3, 0.22), MARBLE: Color(0.64, 0.62, 0.59)}      # masonry colour, 0.5 grey unless named here
+## Wall kinds: [surface, what the floor around its stairs is made of]
+const MASONRY := {"ashlar": [ASHLAR, FLAG], "brick": [BRICK, FLAG], "rock": [ROCK, FLAG], "ossuary": [OSSUARY, FLAG], "shelf": [WOOD, WOOD], "roots": [ROCK, DIRT], "court": [MARBLE, MARBLE], "glass": [GLASS, GLASS]}
 const OUT := "res://assets/baked/"
 const SKULL := {"Knight": 0.66, "Barbarian": 0.62, "Mage": 0.64, "Rogue_Hooded": 0.64, "Skeleton_Minion": 0.64, "Skeleton_Warrior": 0.66, "Skeleton_Rogue": 0.65, "Skeleton_Mage": 0.65}
 ## Limb stretch along each bone. Meshes, rest pose, skin and every animation are rebuilt to match.
@@ -24,7 +28,12 @@ func _init() -> void:
 		var a := i * 2.399963
 		rays.append(Vector3(cos(a) * sqrt(1 - z * z), sin(a) * sqrt(1 - z * z), z))
 	if "stairs" in OS.get_cmdline_user_args():
-		stairs()
+		stairs(MASONRY.keys())
+		print("baked %d meshes" % log_n)
+		quit()
+		return
+	if "looks" in OS.get_cmdline_user_args():
+		looks()
 		print("baked %d meshes" % log_n)
 		quit()
 		return
@@ -34,8 +43,15 @@ func _init() -> void:
 		if not (f.begins_with("wall") or f.begins_with("pillar") or f in ["column", "floor_tile_large", "floor_dirt_large", "chest", "chest_gold"]): prop("dungeon", f, "prop")
 	for f in ["chest", "chest_gold"]: chest(f)
 	masonry()
+	looks()
 	print("baked %d meshes" % log_n)
 	quit()
+
+
+func looks() -> void:
+	stairs(["ossuary", "shelf", "roots", "court", "glass"])
+	var l: RefCounted = load("res://tools/bake_looks.gd").new()
+	l.bake(self)
 
 
 func files(dir: String, ext: String) -> Array:
@@ -94,12 +110,18 @@ class Soup:
 	var n := PackedVector3Array()
 	var c := PackedColorArray()        # rgb graded colour, a layer
 	var b: Array = []                  # [bones, weights] per corner or empty
+	var g := PackedFloat32Array()      # glow
+	var glow := 0.0                    # given to the triangles added from now on
+	var one := PackedByteArray()       # 1 = marble cut from one block: stay inside a single slab of the surface
+	var block := false                 # the same, for the triangles added from now on
 
 	func tri(p: Array, nn: Array, cc: Array, bb: Array = []) -> void:
 		for i in 3:
 			v.append(p[i])
 			n.append(nn[i])
 			c.append(cc[i])
+			g.append(glow)
+			one.append(int(block))
 			if not bb.is_empty(): b.append(bb[i])
 
 
@@ -160,6 +182,8 @@ func emit(mesh: ArrayMesh, s: Soup, tm: TriangleMesh, reach: float, ground: bool
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var cache := {}
+	var glows := false
+	for x in s.g: glows = glows or x > 0.0
 	for t in range(0, s.v.size(), 3):
 		var fn := s.n[t] + s.n[t + 1] + s.n[t + 2]
 		var ab := fn.abs()
@@ -174,7 +198,9 @@ func emit(mesh: ArrayMesh, s: Soup, tm: TriangleMesh, reach: float, ground: bool
 			var col := s.c[i]
 			col = Color(col.r * k, col.g * k, col.b * k)
 			col.a = (layer + 0.5) / 16.0
+			if layer == MARBLE and s.one[i]: uv = Vector2(0.5, 0.5) + ((uv + Vector2(0, 2.2 if axis != 1 else 0.0)) * 0.16).clampf(-0.46, 0.46)
 			st.set_uv(uv * SCALE[layer])
+			if glows: st.set_uv2(Vector2(s.g[i], 0))
 			st.set_color(col)
 			st.set_normal(s.n[i])
 			if not s.b.is_empty():
@@ -377,7 +403,7 @@ func own(n: Node, root: Node) -> void:
 # --- masonry -------------------------------------------------------------------------------
 var _h := {}
 func height(layer: int, u: float, v: float) -> float:
-	if not _h.has(layer): _h[layer] = Image.load_from_file(ProjectSettings.globalize_path("res://tools/heights/%s.png" % {ASHLAR: "wall_ashlar", BRICK: "wall_brick", ROCK: "wall_rock", FLAG: "floor_flag", DIRT: "dirt"}[layer]))
+	if not _h.has(layer): _h[layer] = Image.load_from_file(ProjectSettings.globalize_path("res://tools/heights/%s.png" % LAYERS[layer]))
 	var im: Image = _h[layer]
 	return im.get_pixel(posmod(int(u * 256.0), 256), posmod(int(v * 256.0), 256)).r
 
@@ -393,7 +419,8 @@ func patch(s: Soup, nu: int, nv: int, fn: Callable, layer: int, shade := 1.0) ->
 			var dx: Vector3 = p[j * (nu + 1) + mini(i + 1, nu)] - p[j * (nu + 1) + maxi(i - 1, 0)]
 			var dy: Vector3 = p[mini(j + 1, nv) * (nu + 1) + i] - p[maxi(j - 1, 0) * (nu + 1) + i]
 			nm.append(dy.cross(dx).normalized())
-	var c := Color(0.5 * shade, 0.5 * shade, 0.5 * shade, layer)
+	var c: Color = BASE.get(layer, Color(0.5, 0.5, 0.5)) * shade
+	c.a = layer
 	for j in nv:
 		for i in nu:
 			var q := [j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i]
@@ -406,7 +433,7 @@ func masonry() -> void:
 		for kind: String in ["plain", "rib", "niche", "ruin"]: wall("wall_%s_%s" % [e[0], kind], e[1], kind)
 		pier("pier_" + e[0], e[1], 0.62, 4.1)
 		pier("post_" + e[0], e[1], 0.42, 1.3)
-	stairs()
+	stairs(["ashlar", "brick", "rock"])
 	for e: Array in [["floor_flag", FLAG, 0.05], ["floor_dirt", DIRT, 0.09]]:
 		var s := Soup.new()
 		var layer: int = e[1]
@@ -418,13 +445,17 @@ func masonry() -> void:
 
 
 ## 4 m panel facing +Z, inner face around z = 0.42. Shape = plinth + panel + cornice + stone relief.
-func wall(id: String, layer: int, kind: String) -> void:
+## style: "relief" how rough, "top" (u) -> height and "depth" (x, y) -> metres added, "extra" (soup) adds what grows on or hangs from it.
+func wall(id: String, layer: int, kind: String, style := {}) -> void:
 	var s := Soup.new()
+	var relief: float = style.get("relief", 0.12)
 	var top := func(u: float) -> float:
+		if style.has("top"): return style.top.call(u)
 		if kind != "ruin": return 4.0
 		return 4.0 - 1.0 * smoothstep(0.12, 0.4, u) * (1.0 - smoothstep(0.62, 0.9, u)) * (0.75 + 0.5 * height(ROCK, u * 0.7, 0.3))
 	var depth := func(x: float, y: float) -> float:
 		var d := 0.36 + 0.17 * (1.0 - smoothstep(0.42, 0.56, y))
+		if style.has("depth"): d += style.depth.call(x, y) * smoothstep(0.0, 0.3, 2.0 - absf(x))
 		if kind != "ruin": d += 0.16 * smoothstep(3.42, 3.52, y)
 		if kind == "rib": d += 0.3 * (1.0 - smoothstep(0.42, 0.52, absf(x))) * (1.0 - 0.35 * smoothstep(3.0, 3.4, y))
 		if kind == "niche":
@@ -433,7 +464,7 @@ func wall(id: String, layer: int, kind: String) -> void:
 			var frame := (1.0 - smoothstep(1.16, 1.24, r)) * smoothstep(0.52, 0.62, y)
 			d += 0.09 * frame - 0.62 * inside
 		var edge := smoothstep(0.0, 0.12, 2.0 - absf(x))         # panels meet cleanly
-		return d + (height(layer, (x + 2.0) / 4.0, 1.0 - y / 4.0) - 0.6) * 0.12 * lerpf(0.35, 1.0, edge)
+		return d + (height(layer, (x + 2.0) / 4.0, 1.0 - y / 4.0) - 0.6) * relief * lerpf(0.35, 1.0, edge)
 	var nu := 18
 	var face := func(u: float, v: float) -> Vector3:
 		var x := u * 4 - 2
@@ -444,13 +475,14 @@ func wall(id: String, layer: int, kind: String) -> void:
 		var y: float = top.call(u)
 		return Vector3(u * 4 - 2, y, lerpf(-0.5, depth.call(u * 4 - 2, y), v)), layer, 0.42)
 	patch(s, 1, 1, func(u: float, v: float) -> Vector3: return Vector3(2 - u * 4, (1 - v) * (2.5 if kind == "ruin" else 4.0), -0.5), layer, 0.3)
+	if style.has("extra"): style.extra.call(s)
 	var out := ArrayMesh.new()
 	emit(out, s, occluder([s]), 1.1, true)
 	save(out, id)
 
 
 ## Chamfered square pier with base and capital.
-func pier(id: String, layer: int, r: float, h: float) -> void:
+func pier(id: String, layer: int, r: float, h: float, extra := Callable()) -> void:
 	var s := Soup.new()
 	var prof := [[0.0, 1.42], [0.32, 1.42], [0.44, 1.2], [0.5, 1.02], [0.58, 1.0], [h - 0.62, 0.94], [h - 0.54, 1.02], [h - 0.44, 1.2], [h - 0.32, 1.36], [h, 1.36]]
 	var rows := 16 if h > 2 else 10
@@ -469,17 +501,21 @@ func pier(id: String, layer: int, r: float, h: float) -> void:
 			q += f * 0.07 * (1.0 - absf(u * 2 - 1) * 0.6)
 			return b * Vector3(sin(a) * q, y, cos(a) * q), layer)
 	patch(s, 1, 1, func(u: float, v: float) -> Vector3: return Vector3(u * 2 - 1, 0, v * 2 - 1) * r * 1.3 + Vector3.UP * h, layer, 0.5)
+	if extra.is_valid(): extra.call(s)
 	var out := ArrayMesh.new()
 	emit(out, s, occluder([s]), 0.8, true)
 	save(out, id)
 
 
 # --- stairs --------------------------------------------------------------------------------
+var _ground := FLAG
+
 ## Both run toward -Z: down from the origin, through the room's floor; up from the wall line, behind the wall. World.open_stairs() holds the matching collision.
-func stairs() -> void:
-	for e: Array in [["ashlar", ASHLAR], ["brick", BRICK], ["rock", ROCK]]:
-		stairs_down("stairs_down_" + e[0], e[1])
-		stairs_up("stairs_up_" + e[0], e[1])
+func stairs(kinds: Array) -> void:
+	for k: String in kinds:
+		_ground = MASONRY[k][1]
+		stairs_down("stairs_down_" + k, MASONRY[k][0])
+		stairs_up("stairs_up_" + k, MASONRY[k][0])
 
 
 ## Quad from its corners as seen from the front (top left, top right, bottom right, bottom left), with stone relief.
@@ -522,11 +558,11 @@ func archway(s: Soup, half: float, top: float, sill: float, spring: float, face:
 		var q: Vector2 = (e[1] as Vector2).lerp(e[0], v)
 		return Vector3(q.x, q.y, inner), layer)
 	var z0: float = face.call(0.0, sill) + 0.1
-	slab(s, Vector3(-R, sill, inner), Vector3(R, sill, inner), Vector3(R, sill, z0), Vector3(-R, sill, z0), 6, 3, FLAG, 0.03, 0.95)
+	slab(s, Vector3(-R, sill, inner), Vector3(R, sill, inner), Vector3(R, sill, z0), Vector3(-R, sill, z0), 6, 3, _ground, 0.03, 0.95)
 	var w := room.x
 	var h := sill + room.y
 	var back := inner - room.z
-	slab(s, Vector3(-w, sill, back), Vector3(w, sill, back), Vector3(w, sill, inner), Vector3(-w, sill, inner), 14, 10, FLAG, 0.03)
+	slab(s, Vector3(-w, sill, back), Vector3(w, sill, back), Vector3(w, sill, inner), Vector3(-w, sill, inner), 14, 10, _ground, 0.03)
 	slab(s, Vector3(-w, h, back), Vector3(w, h, back), Vector3(w, sill, back), Vector3(-w, sill, back), 14, 8, layer, 0.07)
 	slab(s, Vector3(-w, h, inner), Vector3(-w, h, back), Vector3(-w, sill, back), Vector3(-w, sill, inner), 10, 8, layer, 0.07)
 	slab(s, Vector3(w, h, back), Vector3(w, h, inner), Vector3(w, sill, inner), Vector3(w, sill, back), 10, 8, layer, 0.07)
@@ -541,15 +577,15 @@ func stairs_down(id: String, layer: int) -> void:
 	const D := N * RISE
 	const Z := -8.0                  # tile edge: the arch stands in for the wall panel there, with the same plinth and cornice
 	var s := Soup.new()
-	slab(s, Vector3(-W, 0, -0.4), Vector3(W, 0, -0.4), Vector3(W, 0, 0), Vector3(-W, 0, 0), 6, 1, FLAG, 0.0)
+	slab(s, Vector3(-W, 0, -0.4), Vector3(W, 0, -0.4), Vector3(W, 0, 0), Vector3(-W, 0, 0), 6, 1, _ground, 0.0)
 	for i in N:
 		var z := -0.4 - i * RUN
 		var y := -(i + 1) * RISE
 		slab(s, Vector3(W, y + RISE, z), Vector3(-W, y + RISE, z), Vector3(-W, y, z), Vector3(W, y, z), 6, 1, layer, 0.0, 0.8)
 		var nose := z - RUN + 0.15                                   # worn pale edge, grime behind it: from above only this tells the steps apart
 		slab(s, Vector3(-W, y, z - RUN), Vector3(W, y, z - RUN), Vector3(W, y, nose), Vector3(-W, y, nose), 8, 1, layer, 0.0, 1.22)
-		slab(s, Vector3(-W, y, nose), Vector3(W, y, nose), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, FLAG, 0.02, 0.68)
-	slab(s, Vector3(-W, -D, Z + 0.63), Vector3(W, -D, Z + 0.63), Vector3(W, -D, -6.6), Vector3(-W, -D, -6.6), 6, 2, FLAG, 0.03, 0.8)
+		slab(s, Vector3(-W, y, nose), Vector3(W, y, nose), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, _ground, 0.02, 0.68)
+	slab(s, Vector3(-W, -D, Z + 0.63), Vector3(W, -D, Z + 0.63), Vector3(W, -D, -6.6), Vector3(-W, -D, -6.6), 6, 2, _ground, 0.03, 0.8)
 	for k: float in [-1.0, 1.0]:
 		var a := Vector3(k * W, 0.55, 0.0 if k < 0 else -7.7)
 		var b := Vector3(k * W, 0.55, -7.7 if k < 0 else 0.0)
@@ -580,8 +616,8 @@ func stairs_up(id: String, layer: int) -> void:
 		var z := FOOT - i * RUN
 		var y := (i + 1) * RISE
 		slab(s, Vector3(-W, y, z), Vector3(W, y, z), Vector3(W, y - RISE, z), Vector3(-W, y - RISE, z), 6, 1, layer, 0.0, 1.0)
-		slab(s, Vector3(-W, y, z - RUN), Vector3(W, y, z - RUN), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, FLAG, 0.03, 1.15)
-	slab(s, Vector3(-W, D, BACK), Vector3(W, D, BACK), Vector3(W, D, FOOT - N * RUN), Vector3(-W, D, FOOT - N * RUN), 6, 3, FLAG, 0.03)
+		slab(s, Vector3(-W, y, z - RUN), Vector3(W, y, z - RUN), Vector3(W, y, z), Vector3(-W, y, z), 8, 2, _ground, 0.03, 1.15)
+	slab(s, Vector3(-W, D, BACK), Vector3(W, D, BACK), Vector3(W, D, FOOT - N * RUN), Vector3(-W, D, FOOT - N * RUN), 6, 3, _ground, 0.03)
 	var face := func(_x: float, y: float) -> float: return 0.36 + 0.17 * (1.0 - smoothstep(0.42, 0.56, y)) + 0.16 * smoothstep(3.42, 3.52, y)
 	archway(s, 2.0, 4.0, 0.0, 1.8, face, -0.5, Vector3(W, H, -0.5 - BACK), layer, true)
 	slab(s, Vector3(W, H, -0.5), Vector3(-W, H, -0.5), Vector3(-W, 4, -0.5), Vector3(W, 4, -0.5), 4, 1, layer, 0.0)

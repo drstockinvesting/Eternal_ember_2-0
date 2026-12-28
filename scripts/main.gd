@@ -125,7 +125,7 @@ func go(n: int, arrive := true) -> void:
 		camera.snap(step, atan2(-gate.basis.z.x, -gate.basis.z.z))
 	for i in 2: await get_tree().process_frame
 	_fade_to(0.0, 0.6)
-	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), "Floor %d" % n)
+	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), Looks.floor_line(n))
 	if climb: await _stroll(gate * Vector3(0, 0, 2.8), 3.5)
 	player.walk = Vector3.ZERO
 	player.control = true

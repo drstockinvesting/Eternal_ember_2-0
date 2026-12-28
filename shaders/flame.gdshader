@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform vec4 color : source_color = vec4(1.0, 0.5, 0.15, 1.0);
 uniform float barrier = 0.0;   // 1 = wide wall of fire (sealed doors)
+uniform float cold = 0.0;      // 1 = no orange in it: the flame is its own colour, paler at the heart
 
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) {
@@ -27,6 +28,7 @@ void fragment() {
 		float w = (0.5 - abs(UV.x - 0.5 + (f - 0.17) * y * 0.8)) * 2.0;
 		a = smoothstep(0.35 + y * 0.6, 0.75 + y * 0.6, w + f) * smoothstep(0.0, 0.08, y);
 	}
-	ALBEDO = mix(color.rgb, vec3(1.0, 0.62, 0.22), clamp(a - y * 1.1, 0.0, 1.0) * (1.0 - barrier)) * vec3(1.0, 0.72, 0.5);
+	vec3 warm = mix(color.rgb, vec3(1.0, 0.62, 0.22), clamp(a - y * 1.1, 0.0, 1.0) * (1.0 - barrier)) * vec3(1.0, 0.72, 0.5);
+	ALBEDO = mix(warm, mix(color.rgb, vec3(1.0), clamp(a - y * 1.3, 0.0, 1.0) * 0.45) * 0.85, cold);
 	ALPHA = clamp(a, 0.0, 1.0) * color.a * (1.0 - barrier * 0.4);
 }

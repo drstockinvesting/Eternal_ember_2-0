@@ -170,7 +170,8 @@ func orbs(pos: Vector3, n: int, c := Color(1.0, 0.55, 0.15)) -> void:
 		_orbs.append({"n": m, "v": Vector3(randf_range(-4, 4), randf_range(4, 8), randf_range(-4, 4)), "t": -randf() * 0.15})
 
 
-func flame(size: float, c: Color) -> MeshInstance3D:
+## cold: 0 = ordinary fire with a hint of c, 1 = burns in c alone.
+func flame(size: float, c: Color, cold := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
@@ -179,6 +180,7 @@ func flame(size: float, c: Color) -> MeshInstance3D:
 	var sm := ShaderMaterial.new()
 	sm.shader = _flame_shader
 	sm.set_shader_parameter("color", c)
+	sm.set_shader_parameter("cold", cold)
 	m.material_override = sm
 	m.scale = Vector3(size * 0.7, size, size)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
