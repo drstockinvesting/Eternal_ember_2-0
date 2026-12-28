@@ -122,6 +122,7 @@ func manage(rest := false) -> void:
 			var ids := ["edge", "vigor", "wave", "keen", "flow", "hook", "kindle", "focus"].filter(func(i: String) -> bool: return Game.profile.skills.get(i, 0) < 5)
 			if ids.is_empty(): break
 			Game.rank_skill(ids[randi() % ids.size()])
+		var deep: bool = Game.profile.max_floor > Foes.STEEP_TO       # tempering is cheap down there, so everyone does more of it
 		for i in 20:
-			for s in ["weapon1", "weapon2", "chest", "helm"]:
-				if Game.profile.equip.has(s) and Game.profile.equip[s].plus < 4: Game.upgrade(Game.profile.equip[s])
+			for s: String in (Loot.SLOTS if deep else ["weapon1", "weapon2", "chest", "helm"]):
+				if Game.profile.equip.has(s) and Game.profile.equip[s].plus < (8 if deep else 4): Game.upgrade(Game.profile.equip[s])

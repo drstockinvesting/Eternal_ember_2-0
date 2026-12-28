@@ -21,6 +21,7 @@ func _ready() -> void:
 	_layouts()
 	_moves()
 	_foes()
+	_depths()
 	_save()
 	_inventory()
 	print("%d checks, %d failures" % [checks, fails])
@@ -95,12 +96,15 @@ func _sets() -> void:
 
 func _layouts() -> void:
 	for s in 400:
-		var lv := 1 + s % 15
+		var lv := 1 + s % 15 if s < 300 else s - 299       # the last hundred cover every floor to 100
 		var d := DungeonGen.generate(s * 7919, lv)
 		var n: int = d.rooms.size()
 		var reach := DungeonGen._bfs(n, d.links)
 		ok(not -1 in reach, "rooms connected seed %d" % s)
 		var types: Array = d.rooms.map(func(r: Dictionary) -> String: return r.type)
+		ok(n == (6 + mini(4, int(lv / 2.0))) * (1 if lv < 5 else 2), "floor %d has %d rooms" % [lv, n])
+		var twice := 1 if lv < 5 else 2
+		ok((types.count("elite") == twice or (twice == 1 and types.count("elite") == 0)) and types.count("shrine") <= twice and types.count("treasure") <= 2 * twice, "special rooms seed %d" % s)
 		ok(types.count("boss" if lv % 3 == 0 else "guardian") == 1 and types.count("start") == 1, "one exit seed %d" % s)
 		# flood fill the real tiles
 		var seen := {d.rooms[0].center: true}
@@ -142,6 +146,24 @@ func _foes() -> void:
 				ok(lib.has_animation(f.anim), "foe anim %s" % f.anim)
 				ok(f.wind >= 0.5, "%s/%s telegraph is long enough to react to" % [k, f.id])
 				ok(f.hit[0] > f.from, "foe hit")
+
+
+## The climb in difficulty has to stay smooth and fightable all the way down.
+func _depths() -> void:
+	for n in range(2, 101):
+		var hp := Foes.hp_scale(n) / Foes.hp_scale(n - 1)
+		var dmg := Foes.dmg_scale(n) / Foes.dmg_scale(n - 1)
+		ok(hp > 1.0 and hp < 1.24 and dmg > 1.0 and dmg < 1.2, "floor %d is a fair step up" % n)
+		ok(Foes.poise_scale(n) < 1.7 and Foes.attackers(n, false) <= 6 and Foes.attackers(n, true) <= 4, "crowds and stagger stay fair on floor %d" % n)
+	ok(is_equal_approx(Foes.hp_scale(10), pow(1.23, 9)) and is_equal_approx(Foes.dmg_scale(10), pow(1.19, 9)), "the first ten floors keep their numbers")
+	for c: Array in [[0.0, "0"], [99999.0, "99999"], [123400.0, "123.4k"], [5.2e6, "5.2M"], [1.3e9, "1.3B"], [7e12, "7.0T"], [-2.5e6, "-2.5M"]]:
+		ok(Loot.short(c[0]) == c[1], "%s reads %s" % [c[0], Loot.short(c[0])])
+	Game.profile = Game.new_profile()
+	Game.rng.seed = 4
+	Arrive.at(100)
+	ok(Game.profile.embers >= 0 and Game.level_cost() > 0 and Game.stats.damage < 1e9, "a hero at floor 100 has sane numbers")
+	var back := Game.sanitize(JSON.parse_string(JSON.stringify(Game.profile)))
+	ok(back.embers == Game.profile.embers and back.level == Game.profile.level, "floor 100 save round-trip")
 
 
 func _save() -> void:

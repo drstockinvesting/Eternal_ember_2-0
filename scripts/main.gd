@@ -179,7 +179,7 @@ func _on_death() -> void:
 	Sfx.music("")
 	hud.boss = null
 	camera.cinematic = 0.15
-	hud.banner("YOU FELL", Color(0.85, 0.15, 0.1), "%d Embers lie on floor %d" % [amount, level] if amount > 0 else "", 3.2)
+	hud.banner("YOU FELL", Color(0.85, 0.15, 0.1), "%s Embers lie on floor %d" % [Loot.short(amount), level] if amount > 0 else "", 3.2)
 	await get_tree().create_timer(3.0).timeout
 	await _fade_to(1.0, 0.6)
 	camera.cinematic = 0.0

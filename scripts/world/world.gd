@@ -193,6 +193,11 @@ func on_stairs(p: Vector3, margin := 0.0) -> bool:
 	return false
 
 
+## True where the ground is level floor, so nobody standing there may be below it. The open stairwell is not.
+func solid_ground(p: Vector3) -> bool:
+	return walkable(p) and (_lid != null or not _pit.grow(0.5).has_point(Vector2(p.x, p.z)))
+
+
 func _stone() -> ShaderMaterial:
 	return Art.material("world", theme.tint, Color.BLACK, {"moss": theme.moss, "wet": theme.wet})
 

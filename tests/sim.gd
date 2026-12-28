@@ -1,7 +1,10 @@
 extends Node
 ## Balance / soak test: a bot plays whole floors headless.
-## godot --headless --fixed-fps 60 res://tests/sim.tscn -- <seed> <floors> <skill 0..1>
+## godot --headless --fixed-fps 60 res://tests/sim.tscn -- <seed> <last floor> <skill 0..1> [first floor] [tries]
+## A first floor above 1 starts with a hero geared as if they had played there (see arrive.gd).
 var floors := 3
+var first := 1
+var max_tries := 12
 var bot: TestBot
 var hits := 0
 var used := {}
@@ -11,13 +14,15 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	var sd := int(a[0]) if a.size() > 0 else 1
 	floors = int(a[1]) if a.size() > 1 else 3
+	if a.size() > 3: first = int(a[3])
+	if a.size() > 4: max_tries = int(a[4])
 	seed(sd)
 	Game.rng.seed = sd
 	Game.save_enabled = false
 	Game.profile = Game.new_profile()
 	Game.profile.seed = sd
 	Game.profile.settings.quality = 0
-	Game.recompute()
+	Arrive.at(first)
 	add_child(load("res://scenes/main.tscn").instantiate())
 	bot = TestBot.new()
 	bot.skill = float(a[2]) if a.size() > 2 else 0.7
@@ -28,9 +33,9 @@ func run(sd: int) -> void:
 	var m: Node = Game.main
 	m.start_game()
 	add_child(bot)
-	var n := 1
+	var n := first
 	var tries := 0
-	while n <= floors and tries < 12:
+	while n <= floors and tries < max_tries:
 		tries += 1
 		m._load_world(n)
 		Game.player.restore()
@@ -46,7 +51,7 @@ func run(sd: int) -> void:
 			if bot.t - last > 30.0:
 				last = bot.t
 				bot.manage()
-			if bot.t - t0 > 900.0:
+			if bot.t - t0 > 1500.0:
 				var left := Game.foes.map(func(f: Foe) -> String: return "%s@%s s%d" % [f.kind, f.global_position, f.state])
 				printerr("STUCK seed %d floor %d room %d active %d pos %s foes %s" % [sd, n, d.current, d.active_room, Game.player.global_position, left])
 				get_tree().quit(1)

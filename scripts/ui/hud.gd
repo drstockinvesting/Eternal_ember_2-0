@@ -225,7 +225,7 @@ func _draw_status(p: Player) -> void:
 	var st: Dictionary = Game.stats
 	_hp_lag = maxf(p.hp / st.hp, _hp_lag - 0.006)
 	_bar(Rect2(x, y, 300, 19), p.hp / st.hp, Color(0.78, 0.12, 0.1), _hp_lag)
-	_txt(Ui.bold, Vector2(x + 8, y + 16), "%d / %d" % [ceili(p.hp), roundi(st.hp)], 16, Color.WHITE)
+	_txt(Ui.bold, Vector2(x + 8, y + 16), "%s / %s" % [Loot.short(ceili(p.hp)), Loot.short(st.hp)], 16, Color.WHITE)
 	_bar(Rect2(x, y + 26, 240, 9), p.stamina / st.stamina, Color(0.36, 0.72, 0.32) if p.stamina > 20 else Color(0.8, 0.55, 0.2))
 	var full := p.gauge >= 100.0 or p.ember_t > 0.0
 	var gc := Color(1.0, 0.45, 0.1).lerp(Color(1.0, 0.85, 0.4), (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)) if full else 0.0)
@@ -237,16 +237,12 @@ func _draw_status(p: Player) -> void:
 		draw_rect(Rect2(c + Vector2(-3, -9), Vector2(6, 6)), Color(0.75, 0.65, 0.5) if i < p.flasks else Color(0.3, 0.27, 0.26))
 	var ex := x + p.max_flasks() * 24 + 14
 	draw_circle(Vector2(ex + 6, fy + 12), 6.0, Ui.EMBER, true, -1.0, true)
-	_txt(Ui.bold, Vector2(ex + 19, fy + 19), _short(Game.profile.embers), 21, Color(1, 0.82, 0.55))
+	_txt(Ui.bold, Vector2(ex + 19, fy + 19), Loot.short(Game.profile.embers), 21, Color(1, 0.82, 0.55))
 	var bx := x + 270.0
 	for b: Array in p.buffs():
 		_txt(Ui.bold, Vector2(bx, fy + 15), b[0], 16, b[2])
 		draw_rect(Rect2(bx, fy + 20, 110 * clampf(b[1], 0, 1), 3), b[2])
 		bx += 130.0
-
-
-func _short(n: int) -> String:
-	return str(n) if n < 100000 else "%.1fk" % (n / 1000.0)
 
 
 func _draw_style(p: Player) -> void:

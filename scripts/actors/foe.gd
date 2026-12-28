@@ -101,7 +101,7 @@ func _exit_tree() -> void:
 
 
 func max_poise() -> float:
-	return data.poise * (1.0 + level * 0.03) * (2.4 if not elite.is_empty() else 1.0) * (1.6 if "warded" in elite else 1.0)
+	return data.poise * Foes.poise_scale(level) * (2.4 if not elite.is_empty() else 1.0) * (1.6 if "warded" in elite else 1.0)
 
 
 func title() -> String:
@@ -226,7 +226,7 @@ func _token(ranged: bool) -> bool:
 	var n := 0
 	for f in Game.foes:
 		if f != self and f.state == S.ATTACK and f.data.has("ranged") == ranged and not f.boss: n += 1
-	return n < ((2 + int(level / 6.0)) if ranged else (3 + int(level / 4.0)))
+	return n < Foes.attackers(level, ranged)
 
 
 func _chase(dt: float) -> void:
@@ -490,7 +490,7 @@ func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
 	if "warded" in elite: dmg *= 0.75
 	if state == S.STUN: dmg *= 1.3
 	show_bar = 4.0
-	Game.hud.number(pos + Vector3(randf_range(-0.4, 0.4), 0.9 * model.scale.x, 0), str(roundi(dmg)), Color(1.0, 0.62, 0.15) if crit else Color(1, 0.96, 0.88), 1.45 if crit else (1.1 if heavy else 0.85))
+	Game.hud.number(pos + Vector3(randf_range(-0.4, 0.4), 0.9 * model.scale.x, 0), Loot.short(dmg), Color(1.0, 0.62, 0.15) if crit else Color(1, 0.96, 0.88), 1.45 if crit else (1.1 if heavy else 0.85))
 	Game.fx.hit(pos, Color(1.0, 0.6, 0.25) if not crit else Color(1.0, 0.8, 0.2), heavy or crit)
 	Sfx.play_at("crit" if crit else ("hit_heavy" if heavy else "hit%d" % randi_range(1, 3)), pos, -3.0)
 	model.flash(Color(1, 0.9, 0.8, 0.75))

@@ -214,7 +214,7 @@ func compute(p: Dictionary) -> Dictionary:
 
 ## Damage taken multiplier from armour, relative to enemy level so armour must keep pace.
 func armor_mult(level: int) -> float:
-	return 1.0 - clampf(stats.armor / (stats.armor + 80.0 * pow(1.16, level - 1)), 0.0, 0.8)
+	return 1.0 - clampf(stats.armor / (stats.armor + 80.0 * Foes.armor_scale(level)), 0.0, 0.8)
 
 
 # --- progression -----------------------------------------------------------

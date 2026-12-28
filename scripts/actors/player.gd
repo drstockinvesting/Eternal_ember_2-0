@@ -5,6 +5,7 @@ extends CharacterBody3D
 signal died
 
 enum S { MOVE, ATTACK, DODGE, GUARD, HURT, SKILL, FLASK, DEAD, SCRIPTED }
+const LEECH_MAX := 0.015        ## most of your health one hit can give back through life steal
 const RANKS: Array[String] = ["", "D", "C", "B", "A", "S", "SS", "SSS"]
 const RANK_AT: Array[float] = [0.0, 40.0, 110.0, 200.0, 310.0, 440.0, 590.0, 760.0]
 const GRAVITY := 30.0
@@ -244,6 +245,10 @@ func _physics_process(dt: float) -> void:
 	velocity += _separation()
 	velocity.y = _vy
 	move_and_slide()
+	# A plunge falls half a metre per frame and can end up wedged inside the floor slab.
+	if global_position.y < -0.05 and Game.main and Game.main.world and Game.main.world.solid_ground(global_position):
+		global_position.y = 0.0
+		_vy = -1.0
 	model.rotation.y = lerp_angle(model.rotation.y, face, 1.0 - exp(-24.0 * dt))
 
 
@@ -544,7 +549,8 @@ func deal(f: Foe, mult: float, o: Dictionary) -> float:
 		return 0.0
 	if s.fire > 0.0: f.ignite(dmg * minf(s.fire, 1.5) * 0.5)
 	var ls: float = s.lifesteal + (0.02 if ember_t > 0.0 else 0.0)
-	if ls > 0.0: heal(minf(done, f.max_hp) * ls, false)
+	# Weapons outgrow health on deep floors; without a ceiling a few swings there would refill the bar.
+	if ls > 0.0: heal(minf(minf(done, f.max_hp) * ls, s.hp * LEECH_MAX), false)
 	if not o.get("proc", false):
 		add_style(o.get("id", "?"), 9.0 + mult * 5.0)
 		if crit and Game.has_power("chain"): _chain_lightning(f)
@@ -701,7 +707,7 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 			_perfect_guard(foe)
 			return "parried"
 		dmg *= Game.armor_mult(o.get("level", 1))
-		stamina -= dmg * 0.75 + 8.0
+		stamina -= dmg * 0.75 * minf(1.0, 500.0 / Game.stats.hp) + 8.0      # deep floors deal thousands; stamina stays in the hundreds
 		_stam_wait = 0.9
 		model.play("Block_Hit", 1.6, 0.03)
 		Sfx.play("block", -3.0)
@@ -831,7 +837,7 @@ func heal(n: float, show := true) -> void:
 	hp = minf(Game.stats.hp, hp + n)
 	Game.count("heal" if show else "leech", hp - b)
 	if show and hp - b >= 1.0:
-		Game.hud.number(global_position + Vector3.UP * 2.2, "+%d" % roundi(hp - b), Color(0.45, 1.0, 0.5), 1.0)
+		Game.hud.number(global_position + Vector3.UP * 2.2, "+" + Loot.short(hp - b), Color(0.45, 1.0, 0.5), 1.0)
 
 
 # --- skills ----------------------------------------------------------------------

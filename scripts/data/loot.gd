@@ -219,5 +219,13 @@ static func score(it: Dictionary) -> float:
 	return s
 
 
+## Large amounts as people read them: 98765, 123.4k, 5.2M, 1.3B, 7.0T. Deep floors deal in billions.
+static func short(n: float) -> String:
+	if absf(n) < 100000.0: return str(roundi(n))
+	for u: Array in [[1e12, "T"], [1e9, "B"], [1e6, "M"]]:
+		if absf(n) >= u[0]: return "%.1f%s" % [n / u[0], u[1]]
+	return "%.1fk" % (n / 1000.0)
+
+
 static func fmt(stat: String, v: float) -> String:
-	return ("+%.1f%% %s" % [v * 100.0, STATS[stat][0]]) if STATS[stat][3] else ("+%d %s" % [roundi(v), STATS[stat][0]])
+	return ("+%.1f%% %s" % [v * 100.0, STATS[stat][0]]) if STATS[stat][3] else ("+%s %s" % [short(v), STATS[stat][0]])

@@ -131,7 +131,7 @@ func _hall(title: String, sub := "", back := Callable(), width := 0.0, purse := 
 	sp.size_flags_horizontal = SIZE_EXPAND_FILL
 	h.add_child(sp)
 	if purse:
-		h.add_child(_coin("ember", "%d Embers" % Game.profile.embers, Color(1, 0.75, 0.45)))
+		h.add_child(_coin("ember", "%s Embers" % Loot.short(Game.profile.embers), Color(1, 0.75, 0.45)))
 		h.add_child(_coin("shard", "%d Shards" % Game.profile.shards, Color(0.62, 0.85, 1.0)))
 	h.add_child(Ui.button("Back" if back.is_valid() else "Close", back if back.is_valid() else func() -> void: Game.main.close_menu(), Vector2(110, 48)))
 	var c := VBoxContainer.new()
@@ -366,7 +366,7 @@ func _hearth() -> void:
 	var v := _hall("The Hearth", "Level %d" % Game.profile.level)
 	var cost := Game.level_cost()
 	var can: bool = Game.profile.embers >= cost
-	v.add_child(Ui.label("Next level: %d Embers. Each level also grants a skill point (%d unspent)." % [cost, Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
+	v.add_child(Ui.label("Next level: %s Embers. Each level also grants a skill point (%d unspent)." % [Loot.short(cost), Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_child(h)
@@ -410,7 +410,7 @@ func _stat_panel() -> Control:
 	g.add_theme_constant_override("v_separation", 1)
 	p.add_child(g)
 	var s: Dictionary = Game.stats
-	for r: Array in [["Damage", "%d" % roundi(s.damage)], ["Health", "%d" % roundi(s.hp)], ["Armor", "%d" % roundi(s.armor)], ["Stamina", "%d" % roundi(s.stamina)],
+	for r: Array in [["Damage", Loot.short(s.damage)], ["Health", Loot.short(s.hp)], ["Armor", Loot.short(s.armor)], ["Stamina", "%d" % roundi(s.stamina)],
 			["Crit chance", "%.1f%%" % (s.crit * 100)], ["Crit damage", "+%d%%" % roundi(s.crit_dmg * 100)], ["Attack speed", "+%d%%" % roundi(s.haste * 100)], ["Fire damage", "+%d%%" % roundi(s.fire * 100)],
 			["Skill damage", "+%d%%" % roundi(s.skill_dmg * 100)], ["Cooldowns", "-%d%%" % roundi(s.cdr * 100)], ["Life steal", "%.1f%%" % (s.lifesteal * 100)], ["Move speed", "+%d%%" % roundi(s.move * 100)],
 			["Ember gain", "+%d%%" % roundi(s.gauge * 100)], ["Magic find", "+%d%%" % roundi(s.magic_find * 100)]]:
@@ -530,7 +530,7 @@ func _gate() -> void:
 	var info: Array = [[Foes.theme(f).name, Ui.TEXT]]
 	if f % 3 == 0: info.append(["Boss: " + Foes.BOSSES[Foes.boss_for(f)].name, Color("ff9a52")])
 	var lost: Dictionary = Game.profile.lost
-	if not lost.is_empty(): info.append(["%d lost Embers burn on floor %d" % [lost.amount, lost.floor], Color(0.55, 1.0, 0.66)])
+	if not lost.is_empty(): info.append(["%s lost Embers burn on floor %d" % [Loot.short(lost.amount), lost.floor], Color(0.55, 1.0, 0.66)])
 	for i: Array in info:
 		var w := Label.new()
 		MenuEntry.style(w, 3.4 * u, 0.04, i[1])
@@ -722,7 +722,7 @@ func _details(v: VBoxContainer, forge: bool) -> void:
 		if _sel_slot == "" and not other.is_empty():
 			var d: float = st[k] - os.get(k, 0.0)
 			if absf(d) > 0.0005:
-				h.add_child(Ui.label(("%+.1f%%" % (d * 100.0)) if Loot.STATS[k][3] else "%+d" % roundi(d), 18, Color(0.45, 0.95, 0.5) if d > 0 else Color(1, 0.45, 0.4), Ui.bold))
+				h.add_child(Ui.label(("%+.1f%%" % (d * 100.0)) if Loot.STATS[k][3] else ("+" if d > 0 else "") + Loot.short(d), 18, Color(0.45, 0.95, 0.5) if d > 0 else Color(1, 0.45, 0.4), Ui.bold))
 	for k: String in os:
 		if not st.has(k): v.add_child(Ui.label("Loses " + Loot.fmt(k, os[k]).trim_prefix("+"), 17, Color(1, 0.45, 0.4)))
 	if it.power != "": v.add_child(Ui.wrap("%s: %s" % [Loot.POWERS[it.power].name, Loot.POWERS[it.power].desc], 19, c))
@@ -747,14 +747,14 @@ func _forge(v: VBoxContainer, it: Dictionary) -> void:
 	v.add_child(HSeparator.new())
 	if it.plus < Loot.MAX_PLUS:
 		var c := Loot.upgrade_cost(it)
-		v.add_child(Ui.button("Temper to +%d\n%d Embers, %d Shards" % [it.plus + 1, c.embers, c.shards], func() -> void:
+		v.add_child(Ui.button("Temper to +%d\n%s Embers, %d Shards" % [it.plus + 1, Loot.short(c.embers), c.shards], func() -> void:
 			if Game.upgrade(it):
 				Sfx.play("upgrade")
 				refresh(), Vector2(0, 72), Game.can_pay(c)))
 	else: v.add_child(Ui.label("Fully tempered", 19, Ui.EMBER))
 	if it.affixes.size() > 0:
 		var c := Loot.reroll_cost(it)
-		v.add_child(Ui.label("Reforge one property: %d Embers, %d Shards" % [c.embers, c.shards], 17, Ui.DIM))
+		v.add_child(Ui.label("Reforge one property: %s Embers, %d Shards" % [Loot.short(c.embers), c.shards], 17, Ui.DIM))
 		for i: int in it.affixes.size():
 			var b := Ui.button("Reforge  " + Loot.fmt(it.affixes[i][0], it.affixes[i][1]), func() -> void:
 				if Game.reroll(it, i):

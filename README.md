@@ -16,7 +16,7 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Enemies:** 5 mob types, 5 elite modifiers, 3 two-phase bosses (every third floor). Attack tokens keep crowds fair.
 - **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers, 4 sets with 2 and 4-piece bonuses. Chest armor changes your character's body.
 - **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
-- **Floors:** endless, procedurally generated, 4 themes.
+- **Floors:** endless, procedurally generated, 4 themes. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
 
 ## Controls
 
@@ -42,6 +42,9 @@ godot --headless --import                                                   # fi
 godot --headless res://tests/unit.tscn                                      # logic tests
 XDG_DATA_HOME=/tmp/ember godot --headless --fixed-fps 60 res://tests/mechanics.tscn   # combat, death and save checks
 godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 6 0.7             # bot plays: seed, floors, skill
+godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 70 0.8 70 1       # the same, starting at floor 70 with fitting gear, one try
+godot --headless res://tests/curve.tscn -- 1                                # quick difficulty table for floors 1 to 100: seed
+godot res://tests/play.tscn -- 40                                           # play floor 40 yourself with fitting gear; your save is not touched
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
 godot res://tests/menus.tscn -- /tmp/shots                                  # in-game menu checks and pictures (TOUCH=1, UI=1.3)
 ```

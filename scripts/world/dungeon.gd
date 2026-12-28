@@ -206,7 +206,7 @@ func _embers(p: Vector3, n: int) -> void:
 	n = int(n * (1.0 + Game.player.rank() * 0.1))
 	Game.gain_embers(n)
 	Game.fx.orbs(p, 1 + int(n / 8.0))
-	Game.hud.number(p + Vector3.UP * 1.6, "+%d" % n, Color(1.0, 0.62, 0.25), 0.8)
+	Game.hud.number(p + Vector3.UP * 1.6, "+" + Loot.short(n), Color(1.0, 0.62, 0.25), 0.8)
 
 
 func on_break(p: Vector3) -> void:
@@ -222,7 +222,7 @@ func _place_lost() -> void:
 	var f := Game.fx.flame(1.5, Color(0.35, 1.0, 0.55))
 	add_child(f)
 	f.position = p
-	var i := add_interactable(p, "Reclaim %d lost Embers" % l.amount, Callable(), 2.4)
+	var i := add_interactable(p, "Reclaim %s lost Embers" % Loot.short(l.amount), Callable(), 2.4)
 	i.fn = func() -> void:
 		interactables.erase(i)
 		f.queue_free()
@@ -231,7 +231,7 @@ func _place_lost() -> void:
 		Game.profile.lost = {}
 		Game.save_game()
 		Sfx.play("ignite")
-		Game.hud.banner("EMBERS RECLAIMED", Color(0.45, 1.0, 0.6), "+%d" % l.amount)
+		Game.hud.banner("EMBERS RECLAIMED", Color(0.45, 1.0, 0.6), "+" + Loot.short(l.amount))
 
 
 # --- encounters --------------------------------------------------------------------------
@@ -273,7 +273,8 @@ func _plan(r: Dictionary) -> Array:
 	if r.type == "boss":
 		return [[{"kind": Foes.boss_for(level), "boss": true}]]
 	var waves := 2 + (1 if level >= 4 and rng.randf() < 0.5 else 0)
-	var size := mini(5 + int(level * 0.5) + int(r.depth * 0.4), 11)
+	var far: float = r.depth * (0.2 if DungeonGen.is_big(level) else 0.4)      # big floors run about twice as deep
+	var size := mini(5 + int(level * 0.5) + int(far), 11)
 	for w in waves:
 		var list := []
 		for i in size + (1 if w > 0 else 0): list.append({"kind": Foes.pick_mob(level, rng)})

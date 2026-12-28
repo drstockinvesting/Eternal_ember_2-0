@@ -84,15 +84,41 @@ static func boss_for(level: int) -> String:
 	return ["butcher", "knight", "witch"][int(level / 3.0 - 1.0) % 3]
 
 
+## Foes toughen quickly over the opening floors, ease into the middle ones, then grow only as fast as good gear does,
+## so floor 100 can be fought. Tune the last two numbers with tests/curve.tscn (quick table) and tests/sim.tscn (a bot plays).
+const STEEP_TO := 10
+const EASE_TO := 30
+
+
+static func curve(level: int, early: float, mid: float, late: float) -> float:
+	return pow(early, mini(level, STEEP_TO) - 1) * pow(mid, clampi(level, STEEP_TO, EASE_TO) - STEEP_TO) * pow(late, maxi(level - EASE_TO, 0))
+
+
 static func hp_scale(level: int) -> float:
-	return pow(1.23, level - 1)
+	return curve(level, 1.23, 1.165, 1.137)
 
 
 static func dmg_scale(level: int) -> float:
-	return pow(1.19, level - 1)
+	return curve(level, 1.19, 1.087, 1.116)
+
+
+## Armour a hero is measured against on this floor.
+static func armor_scale(level: int) -> float:
+	return curve(level, 1.16, 1.11, 1.11)
+
+
+## Stagger resistance: the hero's poise damage never grows, so this must stay nearly flat.
+static func poise_scale(level: int) -> float:
+	return 1.0 + mini(level, STEEP_TO) * 0.03 + maxi(level - STEEP_TO, 0) * 0.003
+
+
+## How many foes may attack at once.
+static func attackers(level: int, ranged: bool) -> int:
+	return mini(2 + int(level / 6.0), 4) if ranged else mini(3 + int(level / 4.0), 6)
 
 
 static func pick_mob(level: int, rng: RandomNumberGenerator) -> String:
+	level = mini(level, 20)       # past this the mix stays put, or Hollows would all but vanish
 	var w := {"minion": 10.0, "warrior": 1.2 + level * 0.35, "rogue": 1.4 + level * 0.4, "archer": 1.6 + level * 0.15, "mage": 0.0 if level < 2 else 1.4 + level * 0.2}
 	var total := 0.0
 	for k: String in w: total += w[k]

@@ -232,6 +232,9 @@ func run() -> void:
 		var at: Vector3 = (dungeon.stairs.up as Transform3D).affine_inverse() * p.global_position
 		ok(m.level == n and p.control and dungeon.room_at(p.global_position) == 0 and absf(at.y) < 0.2, "the hero stands ready in the first room of floor %d" % n)
 		ok(absf(at.x) < 0.1 and at.z > 5.0 and p.model.global_basis.z.dot(dungeon.stairs.up.basis.z) > 0.99, "the archway is right behind the hero")
+	p.global_position.y = -0.8
+	await frames(2)
+	ok(p.global_position.y > -0.06, "a hero driven into the floor comes back up")
 	# Up through it on foot, and home
 	var up: Transform3D = dungeon.stairs.up
 	p.teleport(up * Vector3(0, 0, 2.0), 0.0)

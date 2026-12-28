@@ -3,13 +3,19 @@ extends RefCounted
 ## Pure-data floor layout: deterministic from (seed, level) so a death can be revisited.
 
 const CELL := 11
+const BIG_FROM := 5        # floors 1 to 4 are small and introductory; from this one on they have twice the rooms
 const DIRS: Array[Vector2i] = [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
+
+
+static func is_big(level: int) -> bool:
+	return level >= BIG_FROM
 
 
 static func generate(seed_v: int, level: int) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_v
-	var count := 6 + mini(4, int(level / 2.0))
+	var scale := 2 if is_big(level) else 1       # special rooms double along with the rest
+	var count := (6 + mini(4, int(level / 2.0))) * scale
 	var cells: Array[Vector2i] = [Vector2i.ZERO]
 	var links: Array = []
 	while cells.size() < count:
@@ -40,7 +46,7 @@ static func generate(seed_v: int, level: int) -> Dictionary:
 		var type := "combat"
 		if i == 0: type = "start"
 		elif i == exit: type = "boss" if boss else "guardian"
-		elif degree[i] == 1 and treasure < 2:
+		elif degree[i] == 1 and treasure < 2 * scale:
 			type = "treasure"
 			treasure += 1
 		var w := rng.randi_range(5, 8)
@@ -54,11 +60,11 @@ static func generate(seed_v: int, level: int) -> Dictionary:
 	var plain: Array[int] = []
 	for r in rooms:
 		if r.type == "combat": plain.append(r.id)
-	if plain.size() >= 3:
-		rooms[plain[rng.randi() % plain.size()]].type = "elite"
-	if plain.size() >= 4:
-		var k := plain.filter(func(i: int) -> bool: return rooms[i].type == "combat")
-		rooms[k[rng.randi() % k.size()]].type = "shrine"
+	for n in scale:
+		for s: Array in [["elite", 3], ["shrine", 4]]:
+			if plain.size() < s[1]: continue
+			var k := plain.filter(func(i: int) -> bool: return rooms[i].type == "combat")
+			rooms[k[rng.randi() % k.size()]].type = s[0]
 	var tiles := {}
 	for r in rooms:
 		for x in range(r.rect.position.x, r.rect.end.x):
