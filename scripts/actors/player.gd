@@ -270,7 +270,6 @@ func _physics_process(dt: float) -> void:
 		S.FLASK: _st_flask(dt)
 		S.DEAD, S.SCRIPTED: _vel = _vel.move_toward(Vector3.ZERO, 30.0 * dt)
 	# Integrate
-	var air_attack: bool = state == S.ATTACK and move.get("air", false)
 	if is_on_floor() and _vy <= 0.0:
 		_vy = -1.0
 		_air_dodge = true
@@ -280,7 +279,7 @@ func _physics_process(dt: float) -> void:
 			Game.fx.burst(global_position, Color(0.4, 0.36, 0.32), 5, 2.5, 1.2, 0.3)
 	else:
 		_was_air = true
-		_vy = maxf(_vy - GRAVITY * (0.35 if air_attack and move_id != "plunge" else 1.0) * dt, -32.0)
+		_vy = maxf(_vy - GRAVITY * dt, -32.0)        # the same while attacking: a jump lasts as long either way
 	if _lunge_t > 0.0:
 		_lunge_t -= dt
 		velocity = _lunge
@@ -479,8 +478,6 @@ func start_move(id: String) -> void:
 		if gap > 0.1 and move.lunge > 0.0:
 			_lunge = to * (minf(gap, move.lunge) / tth)
 			_lunge_t = tth
-		if move.air and id != "plunge":
-			_vy = clampf((t.global_position.y - global_position.y) * 5.0, -3.0, 7.0)
 	else:
 		if w.length() > 0.2: face = atan2(w.x, w.z)
 		var f := Vector3(sin(face), 0, cos(face))
@@ -491,7 +488,7 @@ func start_move(id: String) -> void:
 		Game.camera.kick(5.0)
 	_vel = Vector3.ZERO
 	if id == "plunge":
-		_vy = 5.0
+		_vy = minf(_vy, 5.0)
 	Sfx.play("swing_heavy" if move.heavy else "swing%d" % randi_range(1, 3), -5.0)
 
 
@@ -581,7 +578,6 @@ func _strike() -> void:
 		Game.camera.shake(0.32 if move.heavy or move.fin else 0.13)
 		if move.heavy: Game.camera.kick(2.5)
 		Game.vibrate(28 if move.heavy else 10)
-		if move.air: _vy = maxf(_vy, 3.2)
 		if move_id == "launch" and Input.is_action_pressed("heavy"):
 			_vy = 10.6
 			_was_air = true

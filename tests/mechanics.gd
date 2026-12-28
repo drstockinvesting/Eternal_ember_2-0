@@ -118,10 +118,33 @@ func run() -> void:
 	for i in 3:
 		await tap("light")
 		await frames(12)
-	ok(p.airborne() and p.combo >= c0 + 2, "air combo keeps both aloft (%d hits)" % (p.combo - c0))
-	await tap("heavy")
-	await frames(50)
-	ok(not p.airborne(), "plunge lands")
+	ok(p.combo >= c0 + 2, "launched foe can be struck on (%d hits)" % (p.combo - c0))
+	# A jump lasts as long with attacks as without, on every weapon, whether they hit or not
+	for cls: String in Loot.WEAPONS:
+		var times := {}
+		for how: String in ["nothing", "light, no foe", "light, foe", "heavy, foe", "light then heavy, foe"]:
+			f = await arena("minion")
+			Game.active_weapon().cls = cls
+			Game.active_weapon().model = Loot.WEAPONS[cls].models.keys()[0]
+			Game.recompute()
+			f.hp = 1e9
+			f.max_hp = 1e9
+			if how.ends_with("no foe") or how == "nothing": f.global_position += Vector3(0, 0, 30)
+			await frames(20)
+			p.buffer("jump")
+			await frames(3)
+			var n := 0
+			var hits := p.combo
+			while p.airborne() and n < 300:
+				if n % 3 == 0 and how.begins_with("light"): p.buffer("heavy" if n > 15 and "then" in how else "light")
+				elif n % 3 == 0 and how.begins_with("heavy"): p.buffer("heavy")
+				await frames(1)
+				n += 1
+			times[how] = n
+			if how == "light, foe": ok(p.combo > hits, "%s: air attacks hit (%d)" % [cls, p.combo - hits])
+			await frames(60)
+		var usual: int = times.nothing
+		ok(usual > 30 and absi(times["light, no foe"] - usual) <= 2 and absi(times["light, foe"] - usual) <= 2 and times["heavy, foe"] <= usual and times["light then heavy, foe"] <= usual, "%s: attacks do not lengthen a jump %s" % [cls, times])
 	# Every combo string runs for every weapon class
 	for cls: String in Loot.WEAPONS:
 		Game.active_weapon().cls = cls
