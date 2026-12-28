@@ -130,6 +130,23 @@ func run() -> void:
 	for b: Button in m._buttons():
 		if b.text.begins_with("Salvage +"): await click(b); break
 	check(Game.profile.bag.size() == bag - 1, "salvage works")
+	# sets: worn, half worn, and what a swap would cost
+	var before: Dictionary = Game.profile.equip.duplicate()
+	for c: Array in [["glass", 5], ["grave", 3]]:
+		Arrive.dress(c[0], c[1], 13)
+		m._sel = Game.profile.equip.helm; m._sel_slot = "helm"; m.refresh(); await wait(0.1); await shot("set_%s" % c[0])
+		fits("a set with %d pieces" % c[1])
+		var said := " ".join(m._host.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+		check(said.contains("(%d of 5 worn)" % c[1]) and said.contains("2 pieces: ") and said.contains("4 pieces: ") and said.contains("5 pieces: "), "a set piece names its bonuses and how many are worn")
+	Arrive.dress("sky", 4, 13)
+	m._sel = {}; m._sel_slot = ""; m.refresh(); await wait(0.1); await shot("set_overview")
+	var swap: Dictionary = Loot.generate(Game.rng, 12, Loot.EPIC, "helm")
+	Game.profile.bag[0] = swap
+	m._sel = swap; m.refresh(); await wait(0.1); await shot("set_swap")
+	check(m._host.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == "Ends the 4-piece bonus of Skybreaker"), "a swap that breaks a set says so")
+	Game.profile.equip = before
+	Game.recompute()
+	m._sel = Game.profile.bag[1]; m.refresh(); await wait(0.1)
 	var hot := button("Sort")
 	hot.grab_focus(); await wait(0.1); await shot("focus")
 	g.close_menu()

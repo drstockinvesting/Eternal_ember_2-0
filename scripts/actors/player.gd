@@ -13,6 +13,10 @@ const BUFFER := 0.28
 const DODGE_COST := 20.0
 const PARRY_WINDOW := 0.2
 const PERFECT_DODGE := 0.2
+const EMBER_TIME := 10.0
+const HAVEN_TIME := 20.0        ## Gravewalker's strength outlasts the hazard room by this long
+const CHARGE_EVERY := 6.0       ## Stormglass
+const READY_EVERY := 10.0       ## Duskblade
 
 var hp := 100.0
 var stamina := 100.0
@@ -56,6 +60,13 @@ var _skill_foe: Foe
 var _heal_pending := 0.0
 var _empower := 0.0          # one-shot damage bonus for next hit
 var _crit_t := 0.0           # Stormdancer
+var in_hazard := false       ## set every frame by the dungeon
+var _haven_t := 0.0          # Gravewalker
+var _charged := false        # Stormglass
+var _charge_t := 0.0
+var _skill_x := 1.0          # what the skill under way is multiplied by
+var _air_hits := 0           # Skybreaker: hits landed since leaving the ground
+var _ready_t := 0.0          # Duskblade
 var _warlord := 0
 var _warlord_t := 0.0
 var _undying_used := false
@@ -140,6 +151,35 @@ func rank() -> int:
 		if style >= RANK_AT[i]:
 			return i
 	return 0
+
+
+## Seconds an unleashed Ember lasts.
+func ember_time() -> float:
+	return EMBER_TIME * (1.5 if Game.set_active("cinder", 5) else 1.0)
+
+
+func _haven() -> bool:
+	return _haven_t > 0.0 and Game.set_active("grave", 5)
+
+
+## Pit Warlord at full stacks: tougher, and steady on the feet.
+func _unbowed() -> bool:
+	return _warlord >= 10 and Game.set_active("warlord", 5)
+
+
+func _free_dodge() -> bool:
+	return _crit_t > 0.0 and Game.set_active("storm", 5)
+
+
+func _parry_window() -> float:
+	return PARRY_WINDOW * (1.5 if Game.set_active("vanguard", 5) else 1.0)
+
+
+## What sets leave of the damage the hero takes.
+func _ward(hazard: bool) -> float:
+	var m := 0.75 if _unbowed() else 1.0
+	if hazard: return m * (0.75 if Game.set_active("grave", 2) else 1.0)
+	return m * (0.8 if _haven() else 1.0)
 
 
 func airborne() -> bool:
@@ -246,7 +286,7 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity = _vel
 	velocity += _separation()
-	velocity *= drag
+	if not Game.set_active("grave"): velocity *= drag
 	if root_t > 0.0 and state != S.DODGE: velocity = Vector3.ZERO
 	velocity.y = _vy
 	move_and_slide()
@@ -277,13 +317,18 @@ func _tick_timers(dt: float) -> void:
 	_chain_t = maxf(0.0, _chain_t - dt)
 	_riposte_t = maxf(0.0, _riposte_t - dt)
 	_crit_t = maxf(0.0, _crit_t - dt)
+	_charge_t = maxf(0.0, _charge_t - dt)
+	_ready_t = maxf(0.0, _ready_t - dt)
+	_haven_t = HAVEN_TIME if in_hazard else maxf(0.0, _haven_t - dt)
+	if state != S.DEAD and _haven(): heal(Game.stats.hp * 0.01 * dt, false)
+	if is_on_floor() and state != S.ATTACK: _air_hits = 0
 	if _chain_t <= 0.0 and state != S.ATTACK:
 		_chain = {"L": "", "H": ""}
 	for i in 2:
 		cds[i] = maxf(0.0, cds[i] - dt)
 	_stam_wait -= dt
 	if _stam_wait <= 0.0 and state != S.GUARD:
-		stamina = minf(Game.stats.stamina, stamina + 48.0 * regen * dt)
+		stamina = minf(Game.stats.stamina, stamina + 48.0 * (1.0 if Game.set_active("grave") else regen) * dt)
 	_combo_t -= dt
 	if _combo_t <= 0.0:
 		combo = 0
@@ -294,7 +339,7 @@ func _tick_timers(dt: float) -> void:
 		if _warlord_t <= 0.0: _warlord = 0
 	if ember_t > 0.0:
 		ember_t -= dt
-		gauge = 100.0 * maxf(ember_t, 0.0) / 10.0
+		gauge = 100.0 * maxf(ember_t, 0.0) / ember_time()
 		if randf() < dt * 30.0:
 			Game.fx.burst(global_position + Vector3(randf_range(-0.4, 0.4), randf_range(0.2, 1.8), randf_range(-0.4, 0.4)), Color(1.0, 0.4, 0.1), 1, 1.0, 1.5, 0.5, Vector3.UP, 30.0, -4.0)
 		if ember_t <= 0.0:
@@ -343,7 +388,7 @@ func _st_move(dt: float) -> void:
 func _try_actions(attack: bool, evade: bool) -> bool:
 	if evade:
 		if _buf == "dodge":
-			if (is_on_floor() or _air_dodge) and stamina > 4.0:
+			if (is_on_floor() or _air_dodge) and (stamina > 4.0 or _free_dodge()):
 				_buf = ""
 				_dodge()
 				return true
@@ -412,6 +457,7 @@ func _attack_from(a: String) -> void:
 func start_move(id: String) -> void:
 	move = Moves.fetch(Game.weapon_class(), id)
 	move_id = id
+	if not move.air: _air_hits = 0
 	_set_state(S.ATTACK)
 	_at = move.f
 	_hit_i = 0
@@ -503,6 +549,7 @@ func _strike() -> void:
 		reach = 7.0
 		cos_arc = -1.0
 		Game.fx.ring(global_position, 7.0, Color(0.6, 0.3, 1.0))
+	var before := mini(_air_hits, 10)
 	var list := Game.foes.duplicate()
 	for f: Foe in list:
 		var d := f.global_position - global_position
@@ -522,6 +569,10 @@ func _strike() -> void:
 		Sfx.play("explode", -9.0, 0.1, 1.3)
 	if move.fin and _hit_i == move.hits.size() - 1 and Game.has_power("wave"):
 		_shoot_wave(1.2, 0.0)
+	if move_id == "plunge" and Game.set_active("sky", 5):
+		Game.fx.ring(global_position, 6.0, Color(0.7, 0.9, 1.0))
+		area(global_position, 6.0, 2.5 + 0.25 * before, {"id": "shockwave", "proc": true, "pz": 30.0, "kbf": 8.0})
+	if move_id == "plunge": _air_hits = 0
 	if any:
 		Game.hitstop(0.085 if move.heavy or move.fin else 0.035)
 		Game.camera.shake(0.32 if move.heavy or move.fin else 0.13)
@@ -542,6 +593,9 @@ func deal(f: Foe, mult: float, o: Dictionary) -> float:
 	if o.get("skill", false): dmg *= 1.0 + s.skill_dmg
 	if ember_t > 0.0: dmg *= 1.3
 	if _warlord > 0: dmg *= 1.0 + 0.06 * _warlord
+	if Game.set_active("dusk"): dmg *= 1.0 + 0.05 * rank()
+	var aloft: bool = not o.get("proc", false) and (airborne() or (state == S.ATTACK and move.air))
+	if aloft and Game.set_active("sky"): dmg *= 1.4
 	if Game.has_power("berserk"): dmg *= 1.0 + 0.5 * (1.0 - hp / s.hp)
 	if _empower > 0.0 and not o.get("proc", false):
 		dmg *= 1.0 + _empower
@@ -557,6 +611,7 @@ func deal(f: Foe, mult: float, o: Dictionary) -> float:
 	var ls: float = s.lifesteal + (0.02 if ember_t > 0.0 else 0.0)
 	# Weapons outgrow health on deep floors; without a ceiling a few swings there would refill the bar.
 	if ls > 0.0: heal(minf(minf(done, f.max_hp) * ls, s.hp * LEECH_MAX), false)
+	if aloft: _air_hits += 1
 	if not o.get("proc", false):
 		add_style(o.get("id", "?"), 9.0 + mult * 5.0)
 		if crit and Game.has_power("chain"): _chain_lightning(f)
@@ -577,6 +632,10 @@ func add_style(id: String, amount: float) -> void:
 	style = minf(style + amount * fresh, 900.0)
 	if ember_t <= 0.0:
 		gauge = minf(100.0, gauge + (0.9 + amount * fresh * 0.045) * (1.0 + Game.stats.gauge) * (1.5 if Game.set_active("cinder") else 1.0))
+	if rank() > before and rank() >= 5 and _ready_t <= 0.0 and Game.set_active("dusk", 5):
+		_ready_t = READY_EVERY
+		cds = [0.0, 0.0]
+		Game.hud.number(global_position + Vector3.UP * 2.4, "SKILLS READY", Color(0.75, 0.6, 1.0), 1.0)
 	if rank() > before and rank() >= 3:
 		Sfx.play("upgrade", -12.0, 0.0, 0.8 + rank() * 0.1)
 
@@ -636,7 +695,7 @@ func _dodge() -> void:
 	root_t = 0.0
 	var w := _wish()
 	_dodge_dir = w.normalized() if w.length() > 0.2 else -Vector3(sin(face), 0, cos(face))
-	stamina = maxf(0.0, stamina - DODGE_COST)
+	if not _free_dodge(): stamina = maxf(0.0, stamina - DODGE_COST)
 	_stam_wait = 0.55
 	if airborne():
 		_air_dodge = false
@@ -683,7 +742,7 @@ func _st_guard(dt: float) -> void:
 	if _buf != "" and _buf != "guard" and st > 0.08 and _try_actions(true, _buf != "guard"): return
 	if _buf == "guard": # re-tap refreshes the perfect window, at a stamina price that stops mashing
 		_buf = ""
-		if st > PARRY_WINDOW + 0.08 and stamina > 12.0:
+		if st > _parry_window() + 0.08 and stamina > 12.0:
 			stamina -= 9.0
 			st = 0.0
 	if not Input.is_action_pressed("guard") and st > 0.22:
@@ -711,10 +770,10 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 	to.y = 0.0
 	var fwd := Vector3(sin(face), 0, cos(face))
 	if state == S.GUARD and not o.get("red", false) and (to.length() < 0.5 or fwd.dot(to.normalized()) > -0.2):
-		if st < PARRY_WINDOW:
+		if st < _parry_window():
 			_perfect_guard(foe)
 			return "parried"
-		dmg *= Game.armor_mult(o.get("level", 1))
+		dmg *= Game.armor_mult(o.get("level", 1)) * _ward(false)
 		stamina -= dmg * 0.75 * minf(1.0, 500.0 / Game.stats.hp) + 8.0      # deep floors deal thousands; stamina stays in the hundreds
 		_stam_wait = 0.9
 		model.play("Block_Hit", 1.6, 0.03)
@@ -730,9 +789,13 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 			_iframes = 0.2
 			model.play("Hit_B", 0.8, 0.05)
 			return "blocked"
-		_damage(dmg * 0.12)
+		if not Game.set_active("vanguard", 5): _damage(dmg * 0.12)
 		return "blocked"
-	if o.get("share", false): Game.count("hazard", dmg)       # a share of health passes armour by
+	var share: bool = o.get("share", false)
+	dmg *= _ward(share)
+	if share:       # a share of health passes armour by
+		Game.count("hazard", dmg)
+		_charge()
 	else: dmg *= Game.armor_mult(o.get("level", 1))
 	_damage(dmg)
 	Sfx.play("hurt", -2.0)
@@ -741,11 +804,11 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 	Game.vibrate(45)
 	Game.hud.hurt_flash()
 	model.flash(Color(1, 0.2, 0.1, 0.8))
-	style *= 0.55
+	if not Game.set_active("dusk", 5): style *= 0.55
 	combo = 0
 	if state == S.DEAD:
 		return "hit"
-	if ember_t <= 0.0 and not (state == S.SKILL and _skill == "storm"):
+	if ember_t <= 0.0 and not (state == S.SKILL and _skill == "storm") and not _unbowed() and not (share and Game.set_active("grave")):
 		_lunge_t = 0.0
 		model.anim.speed_scale = 1.0
 		_set_state(S.HURT)
@@ -775,13 +838,24 @@ func _damage(d: float) -> void:
 ## Room hazards that wear the hero down: no stagger, no dodging it. Returns the health lost.
 func sap(share: float) -> float:
 	if god or state in [S.DEAD, S.SCRIPTED]: return 0.0
-	Game.count("hazard", Game.stats.hp * share)
-	_damage(Game.stats.hp * share)
-	return Game.stats.hp * share
+	var lost: float = Game.stats.hp * share * _ward(true)
+	Game.count("hazard", lost)
+	_damage(lost)
+	_charge()
+	return lost
+
+
+## Stormglass drinks in a hazard's bite or a narrow escape, and gives it back with the next skill.
+func _charge() -> void:
+	if _charged or _charge_t > 0.0 or not Game.set_active("glass", 5): return
+	_charged = true
+	_charge_t = CHARGE_EVERY
+	Sfx.play("zap", -8.0)
+	Game.fx.ring(global_position, 2.4, Color(0.6, 0.8, 1.0))
 
 
 func root(t: float) -> void:
-	if god or state == S.DEAD: return
+	if god or state == S.DEAD or Game.set_active("grave"): return
 	root_t = maxf(root_t, t)
 
 
@@ -807,7 +881,8 @@ func _perfect_dodge() -> void:
 	Game.fx.ring(global_position, 5.0, Color(0.4, 0.7, 1.0), 0.6)
 	Game.camera.kick(8.0)
 	Game.vibrate(20)
-	if Game.set_active("storm"): _crit_t = 5.0
+	if Game.set_active("storm"): _crit_t = maxf(_crit_t, 5.0)
+	_charge()
 	if Game.has_power("dodge_nova"): area(global_position, 5.0, 2.2, {"id": "nova", "proc": true, "pz": 30.0, "kbf": 8.0})
 
 
@@ -864,7 +939,7 @@ func heal(n: float, show := true) -> void:
 
 # --- skills ----------------------------------------------------------------------
 func _ember_form() -> void:
-	ember_t = 10.0
+	ember_t = ember_time()
 	_iframes = 0.6
 	_set_state(S.MOVE)
 	Sfx.play("ignite")
@@ -874,10 +949,14 @@ func _ember_form() -> void:
 	Game.hud.banner("EMBER ASCENDANT", Color(1.0, 0.5, 0.15))
 	model.play("Cheer", 1.8)
 	area(global_position, 7.0, 1.5, {"id": "ember", "pz": 60.0, "kbf": 10.0})
+	if Game.set_active("cinder", 5):
+		for f: Foe in Game.foes:       # alight first, so that those it kills explode
+			if _gap(f) < 8.0: f.ignite(Game.stats.damage * 0.8)
+		area(global_position, 8.0, 3.0, {"id": "ember", "proc": true, "pz": 20.0, "kbf": 6.0})
 
 
 func _skill_mult(id: String) -> float:
-	return Skills.ACTIVE[id].dmg * Skills.rank_mult(Game.profile.skills.get(id, 1))
+	return Skills.ACTIVE[id].dmg * Skills.rank_mult(Game.profile.skills.get(id, 1)) * _skill_x
 
 
 func _use_skill(i: int) -> bool:
@@ -892,6 +971,7 @@ func _use_skill(i: int) -> bool:
 	cds[i] = Skills.ACTIVE[id].cd * (1.0 - Game.stats.cdr)
 	_skill = id
 	_skill_i = 0
+	_skill_x = 2.0 if _charged else 1.0
 	_set_state(S.SKILL)
 	_vel = Vector3.ZERO
 	if _skill_foe:
@@ -916,6 +996,7 @@ func _use_skill(i: int) -> bool:
 			_iframes = 0.35
 			Sfx.play("perfect_dodge", -6.0, 0.05, 1.5)
 	model.trail.active = id in ["wave", "storm", "blink"]
+	if _charged: _discharge()
 	return true
 
 
@@ -1032,7 +1113,19 @@ func _chain_lightning(src: Foe) -> void:
 	if n > 0: Sfx.play("zap", -8.0)
 
 
+func _discharge() -> void:
+	_charged = false
+	var near := Game.foes.filter(func(f: Foe) -> bool: return _gap(f) < 12.0)
+	near.sort_custom(func(a: Foe, b: Foe) -> bool: return _gap(a) < _gap(b))
+	for f: Foe in near.slice(0, 4):
+		RoomHazard.bolt(get_parent(), f.global_position)
+		Game.fx.explosion(f.global_position, 1.6, Color(0.5, 0.72, 1.0))
+		deal(f, 1.5, {"id": "bolt", "proc": true, "pz": 14.0})
+	Sfx.play("zap", -2.0)
+
+
 func on_kill(f: Foe) -> void:
+	if _free_dodge(): _crit_t = minf(10.0, _crit_t + 1.5)
 	add_style("kill_" + f.kind, 12.0)
 	if Game.set_active("warlord"):
 		_warlord = mini(10, _warlord + 1)
@@ -1054,14 +1147,18 @@ func teleport(p: Vector3, yaw: float) -> void:
 	root_t = 0.0
 	drag = 1.0
 	regen = 1.0
+	in_hazard = false
 	_set_state(S.MOVE)
 	reset_physics_interpolation()
 
 
 func buffs() -> Array:
 	var b := []
-	if _crit_t > 0.0: b.append(["Stormdancer", _crit_t / 5.0, Color(0.5, 0.75, 1.0)])
+	if _crit_t > 0.0: b.append(["Stormdancer", _crit_t / (10.0 if Game.set_active("storm", 5) else 5.0), Color(0.5, 0.75, 1.0)])
 	if _warlord > 0: b.append(["Warlord x%d" % _warlord, _warlord_t / 8.0, Color(1.0, 0.5, 0.3)])
+	if _haven(): b.append(["Gravewalker", _haven_t / HAVEN_TIME, Color(0.72, 0.85, 0.55)])
+	if _charged: b.append(["Charged", 1.0, Color(0.6, 0.8, 1.0)])
+	if _air_hits > 0 and Game.set_active("sky", 5): b.append(["Plunge +%d%%" % (25 * mini(_air_hits, 10)), 1.0, Color(0.7, 0.9, 1.0)])
 	if _empower > 0.0: b.append(["Empowered", 1.0, Color(1.0, 0.8, 0.4)])
 	if _riposte_t > 0.0: b.append(["Riposte ready", _riposte_t / 2.2, Color(1.0, 0.85, 0.4)])
 	return b

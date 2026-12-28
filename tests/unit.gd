@@ -16,6 +16,7 @@ func _ready() -> void:
 	Game.profile = Game.new_profile()
 	Game.recompute()
 	_loot()
+	_set_drops()
 	_forge()
 	_sets()
 	_layouts()
@@ -35,7 +36,7 @@ func _loot() -> void:
 	var counts := [0, 0, 0, 0, 0, 0]
 	for i in 20000: counts[Loot.roll_rarity(r)] += 1
 	ok(counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > counts[3] and counts[3] > counts[4], "rarity order %s" % [counts])
-	ok(counts[4] > 60 and counts[5] > 60, "legendary and set items drop %s" % [counts])
+	ok(counts[4] > 60, "legendaries drop %s" % [counts])
 	var mf := [0, 0, 0, 0, 0, 0]
 	for i in 20000: mf[Loot.roll_rarity(r, 1.0)] += 1
 	ok(mf[4] > counts[4] * 1.3, "magic find raises legendaries")
@@ -57,6 +58,72 @@ func _loot() -> void:
 		lo += Loot.generate(r, 1, Loot.RARE, "weapon").base.damage
 		hi += Loot.generate(r, 10, Loot.RARE, "weapon").base.damage
 	ok(hi > lo * 2.2, "item level scales weapons")
+
+
+func _set_drops() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	var early := 0
+	for i in 40000:
+		if Loot.generate(r, 1 + i % 19, -1, "", 2.0).rarity == Loot.SET or Loot.roll_rarity(r, 2.0, i % 5, 1 + i % 19) == Loot.SET: early += 1
+	ok(early == 0, "no set gear before floor 20")
+	for c: Array in [[20, 0.0, 0], [20, 2.0, 0], [60, 1.0, Loot.RARE], [100, 2.5, Loot.EPIC]]:
+		var n := 0
+		for i in 20000: n += int(Loot.roll_rarity(r, c[1], c[2], c[0]) == Loot.SET)
+		ok(absf(n / 20000.0 - 0.06) < 0.006, "6%% of drops are set gear on floor %d, luck %.1f, at least %s (%.1f%%)" % [c[0], c[1], Loot.RARITY[c[2]], n / 200.0])
+	# Without a set piece on, every set and slot comes up alike
+	var by_set := {}
+	var by_slot := {}
+	for i in 16000:
+		var it := Loot.generate(r, 30, Loot.SET)
+		by_set[it.set] = by_set.get(it.set, 0) + 1
+		by_slot[it.slot] = by_slot.get(it.slot, 0) + 1
+		if it.slot != "amulet" and it.cls != Loot.SETS[it.set]["class"]: ok(false, "set armour class %s" % it)
+	ok(by_set.size() == 8 and by_set.values().min() > 1800 and by_set.values().max() < 2200, "eight sets, equally common %s" % by_set)
+	ok(by_slot.size() == 5 and by_slot.values().min() > 2950 and by_slot.values().max() < 3450, "in five slots %s" % by_slot)
+	# With one, they lean toward it: half, plus an eighth of the rest
+	Game.profile = Game.new_profile()
+	ok(Game.worn_set().is_empty(), "nothing to lean toward")
+	_wear("dusk", 3)
+	var w := Game.worn_set()
+	ok(w.set == "dusk" and w.missing == ["boots", "amulet"], "the hero's set and what it lacks %s" % w)
+	var mine := 0
+	var fills := 0
+	for i in 16000:
+		var it := Loot.generate(r, 30, Loot.SET, "", 0.0, w)
+		if it.set != "dusk": continue
+		mine += 1
+		fills += int(it.slot in w.missing)
+	ok(absf(mine / 16000.0 - 0.5625) < 0.015, "drops lean toward the worn set (%.1f%%)" % (mine / 160.0))
+	ok(absf(fills / float(mine) - 0.7) < 0.02, "and toward its empty slots (%.1f%%)" % (100.0 * fills / mine))
+	Game.profile.equip.erase("chest")
+	Game.profile.equip.erase("gloves")
+	_wear("sky", 5, 1)
+	ok(Game.worn_set().set == "sky" and Game.worn_set().missing == ["helm"], "the set worn most counts")
+	# How long a set takes for someone who puts on what drops: 50 drops a floor
+	var took := []
+	for run in 200:
+		Game.profile.equip = {}
+		var f := 0
+		while f < 60 and not Loot.SETS.keys().any(func(id: String) -> bool: return Game.set_active(id, 5)):
+			f += 1
+			for i in 50:
+				if Loot.roll_rarity(r, 1.0, 0, 25) != Loot.SET: continue
+				var it := Loot.generate(r, 25, Loot.SET, "", 0.0, Game.worn_set())
+				var now: Dictionary = Game.profile.equip.get(it.slot, {})
+				if now.is_empty() or Game.set_count(it.set) >= Game.set_count(now.set): Game.profile.equip[it.slot] = it
+		took.append(f)
+	took.sort()
+	ok(took[100] >= 3 and took[100] <= 6, "a full set takes about 4 floors (median %d, one in ten over %d)" % [took[100], took[180]])
+
+
+## Bare set pieces in the first `n` set slots, or those from `skip` on: nothing on them but the set.
+func _wear(id: String, n: int, skip := 0) -> void:
+	for s: String in Loot.SET_SLOTS.slice(skip, n):
+		var it := Loot.generate(Game.rng, 1, Loot.SET, s)
+		it.merge({"set": id, "affixes": [], "base": {}}, true)
+		Game.profile.equip[s] = it
+	Game.recompute()
 
 
 func _forge() -> void:
@@ -89,6 +156,19 @@ func _sets() -> void:
 		Game.recompute()
 		if i == 1: ok(Game.stats.haste >= 0.12, "2 piece bonus")
 		ok(Game.set_active("storm") == (i >= 3), "4 piece at %d" % (i + 1))
+	for id: String in Loot.SETS:
+		var d: Dictionary = Loot.SETS[id]
+		ok(d.has(2) and d.has(4) and d.has(5) and Loot.ARMORS.has(d["class"]), "%s has all three bonuses" % id)
+		for n in range(0, 6):
+			Game.profile = Game.new_profile()
+			for s in Loot.SET_SLOTS: Game.profile.equip.erase(s)
+			Game.recompute()
+			var bare := Game.stats.duplicate()
+			_wear(id, n)
+			ok(Game.set_count(id) == n and Game.set_active(id, 2) == (n >= 2) and Game.set_active(id) == (n >= 4) and Game.set_active(id, 5) == (n == 5), "%s with %d pieces" % [id, n])
+			var grew := str(bare) != str(Game.stats)
+			ok(grew == (n >= 2), "%s stats with %d pieces" % [id, n])
+	Game.profile = Game.new_profile()
 	Game.profile.equip.weapon2.power = "chain"
 	ok(not Game.has_power("chain"), "holstered weapon powers are inactive")
 	Game.profile.active = "weapon2"

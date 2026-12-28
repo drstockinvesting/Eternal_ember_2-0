@@ -664,6 +664,8 @@ func _character(forge: bool) -> void:
 	if _sel.is_empty():
 		dv.add_child(Ui.heading("Select an item", 19, Ui.TEXT))
 		dv.add_child(_stat_panel())
+		for id: String in Loot.SETS:
+			if Game.set_count(id) > 0: _set_lines(dv, id)
 	else: _details(dv, forge)
 
 
@@ -727,13 +729,26 @@ func _details(v: VBoxContainer, forge: bool) -> void:
 		if not st.has(k): v.add_child(Ui.label("Loses " + Loot.fmt(k, os[k]).trim_prefix("+"), 17, Color(1, 0.45, 0.4)))
 	if it.power != "": v.add_child(Ui.wrap("%s: %s" % [Loot.POWERS[it.power].name, Loot.POWERS[it.power].desc], 19, c))
 	if it.set != "":
-		var s: Dictionary = Loot.SETS[it.set]
-		var cnt := Game.set_count(it.set)
-		v.add_child(Ui.label("%s  (%d worn)" % [s.name, cnt], 19, c, Ui.bold))
-		v.add_child(Ui.wrap("2 pieces: " + s[2], 17, c if cnt >= 2 else Ui.DIM))
-		v.add_child(Ui.wrap("4 pieces: " + s[4], 17, c if cnt >= 4 else Ui.DIM))
+		_set_lines(v, it.set)
+	if _sel_slot == "" and other.get("set", "") not in ["", it.set] and Game.set_count(other.set) in Loot.SET_TIERS:
+		v.add_child(Ui.wrap("Ends the %d-piece bonus of %s" % [Game.set_count(other.set), Loot.SETS[other.set].name], 17, Color(1, 0.45, 0.4)))
 	if forge: _forge(v, it)
 	elif other.has("name"): v.add_child(Ui.wrap("Compared with %s" % other.name, 15))
+
+
+## A set as the hero wears it: which slots are filled and which bonuses are awake.
+func _set_lines(v: VBoxContainer, id: String) -> void:
+	var s: Dictionary = Loot.SETS[id]
+	var c: Color = Loot.COLORS[Loot.SET]
+	var cnt := Game.set_count(id)
+	v.add_child(Ui.label("%s  (%d of %d worn)" % [s.name, cnt, Loot.SET_SLOTS.size()], 19, c, Ui.bold))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	v.add_child(row)
+	for slot in Loot.SET_SLOTS:
+		var worn: bool = Game.profile.equip.get(slot, {}).get("set", "") == id
+		row.add_child(Ui.label(Loot.SLOT_NAMES[slot], 16, c if worn else Ui.DIM, Ui.bold if worn else null))
+	for n in Loot.SET_TIERS: v.add_child(Ui.wrap("%d pieces: %s" % [n, s[n]], 17, c if cnt >= n else Ui.DIM))
 
 
 func _equip(it: Dictionary, slot: String) -> void:

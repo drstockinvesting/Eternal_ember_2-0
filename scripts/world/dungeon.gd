@@ -22,6 +22,7 @@ var boss: Foe
 var cleared_exit := false
 var _waves: Array = []
 var _wave_t := 0.0
+var _wither_t := 0.0
 var _barriers: Array[Node3D] = []
 var _spawn_q: Array = []
 var _spawned := 0
@@ -196,7 +197,7 @@ func _shrine(p: Vector3) -> void:
 
 func _roll(min_r := 0) -> Dictionary:
 	var mf: float = Game.stats.magic_find + Game.player.rank() * 0.07 + level * 0.02
-	return Loot.generate(Game.rng, level, Loot.roll_rarity(Game.rng, mf, min_r))
+	return Loot.generate(Game.rng, level, Loot.roll_rarity(Game.rng, mf, min_r, level), "", 0.0, Game.worn_set())
 
 
 func drop(p: Vector3, it: Dictionary) -> void:
@@ -399,6 +400,8 @@ func _hazards_at(p: Vector3) -> Array:
 func _tick_hazards(dt: float, p: Player) -> void:
 	p.drag = 1.0
 	p.regen = 1.0
+	p.in_hazard = not _hazards_at(p.global_position).is_empty()
+	if p.in_hazard and Game.set_active("glass"): _wither(dt)
 	var dark := false
 	for h: Dictionary in hazards:
 		if not h.on: continue
@@ -413,6 +416,15 @@ func _tick_hazards(dt: float, p: Player) -> void:
 			if p.state == Player.S.DEAD: return
 			dark = dark or (z.kind == "shadow" and z.holds(p.global_position) and not z.in_safe_spot(p.global_position))
 	gloom = move_toward(gloom, 1.0 if dark else 0.0, dt * 2.5)
+
+
+## Stormglass: a hazard room wears its own foes down.
+func _wither(dt: float) -> void:
+	_wither_t += dt
+	if _wither_t < 1.0: return
+	_wither_t = 0.0
+	for f: Foe in Game.foes.duplicate():
+		if not hazard_in(room_at(f.global_position)).is_empty(): f.shock(0.02, false)
 
 
 # --- encounters --------------------------------------------------------------------------
@@ -580,7 +592,9 @@ func _on_died(f: Foe) -> void:
 	_embers(p, int(f.data.embers * mult * (4.0 if not f.elite.is_empty() else 1.0)))
 	if f.boss:
 		for i in 5: drop(p, _roll(Loot.EPIC if i == 0 else (Loot.RARE if i < 3 else Loot.MAGIC)))
-		if Game.rng.randf() < 0.45: drop(p, Loot.generate(Game.rng, level, [Loot.LEGENDARY, Loot.SET][Game.rng.randi() % 2]))
+		if Game.rng.randf() < 0.45:
+			var best := Loot.SET if level >= Loot.SET_FROM and Game.rng.randf() < 0.5 else Loot.LEGENDARY
+			drop(p, Loot.generate(Game.rng, level, best, "", 0.0, Game.worn_set()))
 		Game.profile.shards += 12 + level * 2
 		Game.toast.emit("+%d Shards" % (12 + level * 2), Color(0.6, 0.85, 1.0))
 		for o: Foe in Game.foes.duplicate(): o._hurt(1e9)

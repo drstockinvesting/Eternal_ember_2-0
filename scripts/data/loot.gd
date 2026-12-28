@@ -7,7 +7,7 @@ const RARITY: Array[String] = ["Common", "Magic", "Rare", "Epic", "Legendary", "
 const COLORS: Array[Color] = [Color("c9c4b8"), Color("5b9dff"), Color("ffd84a"), Color("b65cff"), Color("ff7a1f"), Color("3ddc84")]
 const AFFIX_COUNT: Array[int] = [0, 1, 3, 4, 4, 3]
 const RARITY_MULT: Array[float] = [1.0, 1.08, 1.18, 1.3, 1.45, 1.4]
-const WEIGHTS: Array[float] = [52.0, 30.0, 13.0, 2.6, 0.5, 0.6]
+const WEIGHTS: Array[float] = [52.0, 30.0, 13.0, 2.6, 0.5]       # sets have odds of their own: SET_SHARE
 const SLOTS: Array[String] = ["weapon1", "weapon2", "helm", "chest", "gloves", "boots", "amulet", "ring"]
 const SLOT_NAMES := {"weapon1": "Weapon I", "weapon2": "Weapon II", "helm": "Helm", "chest": "Chest", "gloves": "Gloves",
 	"boots": "Boots", "amulet": "Amulet", "ring": "Ring", "weapon": "Weapon"}
@@ -74,20 +74,50 @@ const POWERS := {
 	"gravity": {"name": "Event Horizon", "slots": ["weapon", "ring"], "desc": "Launchers drag every foe within 7m into the air with their target."},
 	"swap": {"name": "Turncoat", "slots": ["boots", "gloves"], "desc": "Swapping weapons mid-combo empowers your next hit by 90%."},
 }
+## 2, 4, 5 = what the player reads. two = stats from two pieces on; the rest acts in play, mostly in actors/player.gd.
 const SETS := {
-	"vanguard": {"name": "Ashen Vanguard", "class": "plate", 2: "+25% Armor, +12% Health", 4: "Perfect guards erupt in a 250% fire nova and your next hit deals double damage.",
-		"two": {"armor_pct": 0.25, "hp_pct": 0.12}},
-	"storm": {"name": "Stormdancer", "class": "leather", 2: "+12% Attack Speed, +8% Crit", 4: "Perfect dodges grant 5s of guaranteed crits.",
-		"two": {"haste": 0.12, "crit": 0.08}},
-	"cinder": {"name": "Cinderlord", "class": "robe", 2: "+35% Fire Damage, +20% Skill Damage", 4: "Burning foes explode on death. Ember gauge fills 50% faster.",
-		"two": {"fire": 0.35, "skill_dmg": 0.20}},
-	"warlord": {"name": "Pit Warlord", "class": "hide", 2: "+15% Damage, +3% Life Steal", 4: "Kills grant +6% damage for 8s, stacking 10 times.",
-		"two": {"dmg_pct": 0.15, "lifesteal": 0.03}},
+	"vanguard": {"name": "Ashen Vanguard", "class": "plate", "two": {"armor_pct": 0.25, "hp_pct": 0.12},
+		2: "+25% Armor, +12% Health",
+		4: "Perfect guards erupt in a 250% fire nova and your next hit deals double damage.",
+		5: "The window for a perfect guard is 50% longer, and blocked blows cost no health."},
+	"storm": {"name": "Stormdancer", "class": "leather", "two": {"haste": 0.12, "crit": 0.08},
+		2: "+12% Attack Speed, +8% Crit",
+		4: "Perfect dodges grant 5s of guaranteed crits.",
+		5: "While they last, dodging costs no stamina and each kill adds 1.5s, up to 10s."},
+	"cinder": {"name": "Cinderlord", "class": "robe", "two": {"fire": 0.35, "skill_dmg": 0.20},
+		2: "+35% Fire Damage, +20% Skill Damage",
+		4: "Burning foes explode on death. Ember gauge fills 50% faster.",
+		5: "Ember lasts 15s instead of 10, and unleashing it burns every foe within 8m for 300% damage."},
+	"warlord": {"name": "Pit Warlord", "class": "hide", "two": {"dmg_pct": 0.15, "lifesteal": 0.03},
+		2: "+15% Damage, +3% Life Steal",
+		4: "Kills grant +6% damage for 8s, stacking 10 times.",
+		5: "At 10 stacks you take 25% less damage and cannot be staggered."},
+	"grave": {"name": "Gravewalker", "class": "plate", "two": {"hp_pct": 0.15},
+		2: "+15% Health. Room hazards hurt you 25% less.",
+		4: "Room hazards cannot hold, slow or stagger you.",
+		5: "In a hazard room, and for 20s after, foes hurt you 20% less and you regain 1% health a second."},
+	"glass": {"name": "Stormglass", "class": "robe", "two": {"skill_dmg": 0.20, "cdr": 0.10},
+		2: "+20% Skill Damage, +10% Cooldown Reduction",
+		4: "Foes in a hazard room lose 2% of their health a second.",
+		5: "Harm from a room hazard or a perfect dodge charges you, once every 6s: your next skill deals double damage and strikes up to 4 foes with lightning for 150%."},
+	"sky": {"name": "Skybreaker", "class": "hide", "two": {"crit_dmg": 0.25, "haste": 0.10},
+		2: "+25% Critical Damage, +10% Attack Speed",
+		4: "Your hits in the air deal 40% more damage.",
+		5: "Plunges send out a 250% shockwave, with 25% more for each hit you landed in the air before it, up to 10."},
+	"dusk": {"name": "Duskblade", "class": "leather", "two": {"dmg_pct": 0.10, "crit": 0.08},
+		2: "+10% Damage, +8% Crit",
+		4: "+5% damage per style rank, up to 35% at SSS.",
+		5: "Getting hit no longer lowers your style. Reaching rank S or higher readies both skills, once every 10s."},
 }
+const SET_TIERS: Array[int] = [2, 4, 5]
+const SET_FROM := 20            # no set gear above this floor
+const SET_SHARE := 0.06         # of all drops from there on, whatever the magic find
+const SET_LEAN := 0.5           # of set drops belong to the set worn most, and as many of those fill a slot it lacks
 const SET_SLOTS: Array[String] = ["helm", "chest", "gloves", "boots", "amulet"]
 
 
-static func roll_rarity(rng: RandomNumberGenerator, magic_find := 0.0, floor_rarity := 0) -> int:
+static func roll_rarity(rng: RandomNumberGenerator, magic_find := 0.0, floor_rarity := 0, ilvl := 1) -> int:
+	if ilvl >= SET_FROM and rng.randf() < SET_SHARE: return SET
 	var w: Array[float] = []
 	var total := 0.0
 	for i in WEIGHTS.size():
@@ -102,15 +132,21 @@ static func roll_rarity(rng: RandomNumberGenerator, magic_find := 0.0, floor_rar
 	return floor_rarity
 
 
-static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot := "", magic_find := 0.0) -> Dictionary:
+## `worn` = {"set", "missing"} of the set the hero wears most of (Game.worn_set): set drops lean toward it.
+static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot := "", magic_find := 0.0, worn := {}) -> Dictionary:
 	if rarity < 0:
-		rarity = roll_rarity(rng, magic_find)
+		rarity = roll_rarity(rng, magic_find, 0, ilvl)
+	var set_id := ""
+	if rarity == SET:
+		set_id = worn.set if not worn.is_empty() and rng.randf() < SET_LEAN else SETS.keys()[rng.randi() % SETS.size()]
+		if slot == "" and set_id == worn.get("set") and not worn.missing.is_empty() and rng.randf() < SET_LEAN:
+			slot = worn.missing[rng.randi() % worn.missing.size()]
 	if slot == "":
 		slot = "weapon" if rng.randf() < 0.26 else ["helm", "chest", "gloves", "boots", "amulet", "ring"][rng.randi() % 6]
 	if rarity == SET and not slot in SET_SLOTS:
 		slot = SET_SLOTS[rng.randi() % SET_SLOTS.size()]
 	var it := {"uid": "%x%x" % [rng.randi(), rng.randi()], "slot": slot, "rarity": rarity, "ilvl": ilvl, "plus": 0, "cls": "", "model": "",
-		"base": {}, "affixes": [], "power": "", "set": "", "name": "", "fav": false}
+		"base": {}, "affixes": [], "power": "", "set": set_id, "name": "", "fav": false}
 	var mult: float = RARITY_MULT[rarity]
 	var base_name := ""
 	match slot:
@@ -128,10 +164,7 @@ static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot :
 			it.base["dmg_pct"] = _roll("dmg_pct", ilvl, rng, mult)
 		_:
 			it.cls = ARMORS.keys()[rng.randi() % ARMORS.size()]
-	if rarity == SET:
-		it.set = SETS.keys()[rng.randi() % SETS.size()]
-		if slot != "amulet":
-			it.cls = SETS[it.set]["class"]
+	if rarity == SET and slot != "amulet": it.cls = SETS[set_id]["class"]
 	if slot in SLOT_ARMOR:
 		var a: Dictionary = ARMORS[it.cls]
 		it.model = a.model

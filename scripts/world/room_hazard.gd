@@ -263,7 +263,17 @@ func _tick_marks(dt: float, p: Player, inside: bool, every: float, warn: float, 
 
 
 func _strike(at: Vector3, p: Player, under: bool) -> void:
-	var c: Color = Hazards.EFFECTS.lightning.color
+	bolt(self, at)
+	Game.fx.explosion(at, BOLT_R, Hazards.EFFECTS.lightning.color)
+	Sfx.play_at("zap", at, -1.0)
+	if under: p.take_hit(Game.stats.hp * BOLT_HIT, at, {"red": true, "share": true})
+	for f: Foe in Game.foes.duplicate():
+		var d := f.global_position - at
+		if Vector2(d.x, d.z).length() < BOLT_R + f.radius: f.shock(BOLT_FOE)
+
+
+## The flash of a lightning strike, nothing more.
+static func bolt(parent: Node3D, at: Vector3) -> void:
 	var b := MeshInstance3D.new()
 	b.mesh = _bolt_mesh()
 	var sm := StandardMaterial3D.new()
@@ -273,15 +283,9 @@ func _strike(at: Vector3, p: Player, under: bool) -> void:
 	b.material_override = sm
 	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	b.rotation.y = randf() * TAU
-	add_child(b)
-	b.position = at
-	create_tween().tween_callback(b.queue_free).set_delay(0.13)
-	Game.fx.explosion(at, BOLT_R, c)
-	Sfx.play_at("zap", at, -1.0)
-	if under: p.take_hit(Game.stats.hp * BOLT_HIT, at, {"red": true, "share": true})
-	for f: Foe in Game.foes.duplicate():
-		var d := f.global_position - at
-		if Vector2(d.x, d.z).length() < BOLT_R + f.radius: f.shock(BOLT_FOE)
+	parent.add_child(b)
+	b.global_position = at
+	b.create_tween().tween_callback(b.queue_free).set_delay(0.13)
 
 
 static func _bolt_mesh() -> ArrayMesh:

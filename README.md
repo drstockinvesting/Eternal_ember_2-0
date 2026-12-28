@@ -14,7 +14,8 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Defence:** dodge (last-moment = *Ember Time* slow motion), guard (last-moment = *Perfect Guard* and riposte). Red flashes cannot be guarded.
 - **Style rank D to SSS:** rewards variety; higher ranks raise Embers and loot quality.
 - **Enemies:** 5 mob types, 5 elite modifiers, 3 two-phase bosses (every third floor). Attack tokens keep crowds fair.
-- **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers, 4 sets with 2 and 4-piece bonuses. Chest armor changes your character's body.
+- **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers. Chest armor changes your character's body.
+- **Sets:** 8 of them (two per armor type) with 2, 4 and 5-piece bonuses, in five slots: helm, chest, gloves, boots, amulet. Two are built around room hazards. They drop from floor 20, about 3 pieces a floor, and lean toward the set you wear most: a full set takes about 4 floors, one you have picked out about 6.
 - **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
 - **Floors:** endless, procedurally generated, 4 themes. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
 - **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
@@ -47,12 +48,17 @@ godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 70 0.8 70 1       # th
 godot --headless res://tests/curve.tscn -- 1                                # quick difficulty table for floors 1 to 100: seed
 godot res://tests/play.tscn -- 40                                           # play floor 40 yourself with fitting gear; your save is not touched
 godot res://tests/play.tscn -- 60 water                                     # the same, with rising water in every hazard room
+godot res://tests/play.tscn -- 60 frost grave                               # the same, wearing a full set: vanguard storm cinder warlord grave glass sky dusk
+godot res://tests/play.tscn -- 40 sky 4                                     # only 4 pieces of it
 godot --headless --fixed-fps 60 res://tests/hazards.tscn                    # room hazards: every effect, every way to end one
+godot --headless --fixed-fps 60 res://tests/sets.tscn                       # set bonuses that act in play
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
 godot res://tests/menus.tscn -- /tmp/shots                                  # in-game menu checks and pictures (TOUCH=1, UI=1.3)
 ```
 
 The simulation is the balance tool. It prints clear times, damage taken and deaths per floor. Re-run it after changing numbers.
+
+Set bonuses and their drop odds (`SET_FROM`, `SET_SHARE`, `SET_LEAN`) are in `scripts/data/loot.gd`; what a bonus does in play is mostly in `scripts/actors/player.gd`.
 
 ## Exporting
 

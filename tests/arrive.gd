@@ -16,7 +16,22 @@ static func at(n: int, from := 1) -> void:
 		p.shards += int((20 + 4 * f) * k)
 		var luck: float = Game.stats.magic_find + 0.2 + f * 0.02
 		for i in int((14 + 2 * mini(f, 9)) * k):
-			p.bag.append(Loot.generate(Game.rng, f, Loot.roll_rarity(Game.rng, luck, Loot.RARE if i < 2 * k else 0)))
+			p.bag.append(Loot.generate(Game.rng, f, Loot.roll_rarity(Game.rng, luck, Loot.RARE if i < 2 * k else 0, f), "", 0.0, Game.worn_set()))
 		bot.manage(true)
 	bot.free()
+	Game.recompute()
+
+
+## Puts on `pieces` of one set, each of the hero's own floor and tempered as well as what it replaces. Any other set comes off.
+static func dress(id: String, pieces: int, floor_n: int) -> void:
+	var eq: Dictionary = Game.profile.equip
+	for i in Loot.SET_SLOTS.size():
+		var s := Loot.SET_SLOTS[i]
+		var plus: int = eq[s].plus if eq.has(s) else 0
+		if i < pieces:
+			var it := {"set": ""}
+			while it.set != id: it = Loot.generate(Game.rng, maxi(1, floor_n - 1), Loot.SET, s)
+			eq[s] = it
+		elif eq.has(s) and eq[s].set != "": eq[s] = Loot.generate(Game.rng, maxi(1, floor_n - 1), Loot.EPIC, s)
+		if eq.has(s): eq[s].plus = plus
 	Game.recompute()

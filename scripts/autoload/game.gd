@@ -158,8 +158,24 @@ func set_count(id: String) -> int:
 	return n
 
 
-func set_active(id: String) -> bool:
-	return set_count(id) >= 4
+## Does the hero wear enough of this set for its bonus of `pieces`?
+func set_active(id: String, pieces := 4) -> bool:
+	return set_count(id) >= pieces
+
+
+## The set the hero wears most of and the slots it still lacks, or {}. Drops lean toward it (Loot.generate).
+func worn_set() -> Dictionary:
+	var top := 1
+	var ids := []
+	for id: String in Loot.SETS:
+		var n := set_count(id)
+		if n > top: ids.clear()
+		if n >= top:
+			ids.append(id)
+			top = n
+	if ids.is_empty(): return {}
+	var best: String = ids[rng.randi() % ids.size()]
+	return {"set": best, "missing": Loot.SET_SLOTS.filter(func(s: String) -> bool: return not profile.equip.has(s) or profile.equip[s].set != best)}
 
 
 func has_power(id: String) -> bool:
