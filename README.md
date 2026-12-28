@@ -13,12 +13,13 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Combat:** 3 weapon classes with their own combo trees, heavy branches, launchers, air juggles, plunges, stingers, mid-combo weapon swaps, jump and dodge cancels.
 - **Defence:** dodge (last-moment = *Ember Time* slow motion), guard (last-moment = *Perfect Guard* and riposte). Red flashes cannot be guarded.
 - **Style rank D to SSS:** rewards variety; higher ranks raise Embers and loot quality.
-- **Enemies:** 5 mob types, 5 elite modifiers, 3 two-phase bosses (every third floor). Attack tokens keep crowds fair.
+- **Enemies:** 5 mob types, 5 elite modifiers. Attack tokens keep crowds fair.
+- **Bosses:** 10, on every third floor. Butcher, Malgrave and Veyra hold floors 3, 6 and 9; from floor 13 each region ends with its own: Eirwen, the Winter Abbess (hides in ice pillars, breathes frost), Captain Orrin, the Drowned (drags you in with his anchor, sends waves to jump), the Archivist (puts out the lights and walks among copies), the Twin Shades (two at once), Old Mother Thorn (roots in lines, blooms that heal her), King Aurelian, the Gilded (a duel; perfect guards break his stance). The boss floors halfway through a region are rematches. From floor 49 each has a third phase with an attack more. The Shatterer waits on floor 100 with some of everyone's tricks; a short ending follows the first time he falls.
 - **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers. Chest armor changes your character's body.
 - **Sets:** 8 of them (two per armor type) with 2, 4 and 5-piece bonuses, in five slots: helm, chest, gloves, boots, amulet. Two are built around room hazards. They drop from floor 20, about 3 pieces a floor, and lean toward the set you wear most: a full set takes about 4 floors, one you have picked out about 6.
 - **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
 - **Floors:** endless, procedurally generated. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
-- **Regions:** a new look every 6 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court. From floor 49 the hero passes through them again in ruins: darker, more broken, the light changed. Floors 97 to 100 are the Shattered Heart. Past 100 the ruined regions go round again.
+- **Regions:** a new look every 6 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court. From floor 49 the hero passes through them again in ruins: darker, more broken, the light changed. Floors 97 to 100 are the Shattered Heart. Past 100 the ruined regions and their bosses go round again.
 - **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
 
 ## Controls
@@ -53,6 +54,11 @@ godot res://tests/play.tscn -- 60 frost grave                               # th
 godot res://tests/play.tscn -- 40 sky 4                                     # only 4 pieces of it
 godot res://tests/play.tscn -- ossuary                                      # the first floor of a look: crypt cinder ossuary vault library abyss roots court heart
 godot res://tests/play.tscn -- ossuary ruined                               # the same place on the second visit
+godot res://tests/play.tscn -- king                                         # straight to a boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
+godot res://tests/play.tscn -- king ruined                                  # the same boss on the second visit
+godot --headless --fixed-fps 60 res://tests/bosses.tscn                     # bosses: which floor has whom, every trick, the ending
+godot --headless --fixed-fps 60 res://tests/bosses.tscn -- fight 1 0.8 18 24    # the bot fights only the bosses of floors 18 and 24: seed, skill
+godot res://tests/bosses.tscn -- look /tmp/shots king                       # pictures of a boss and each attack (RUIN=1 second visit)
 godot --headless --fixed-fps 60 res://tests/regions.tscn                    # builds floors of every look; landmarks and clear paths
 godot res://tests/looks.tscn -- /tmp/shots 13 61                            # pictures of those floors (ROOM=boss, HAZARD=fire, DANGER=1, CLOSE=1, Q=0)
 godot --headless --fixed-fps 60 res://tests/hazards.tscn                    # room hazards: every effect, every way to end one
@@ -78,7 +84,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 | Path | What |
 |---|---|
-| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `looks.gd` how each region looks, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
+| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies, `bosses.gd` bosses, their attacks and floors (the tricks themselves are in `scripts/actors/boss.gd`), `looks.gd` how each region looks, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
 | `scripts/actors/` | Player, enemies, shared character model, projectiles |
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
@@ -98,7 +104,8 @@ python3 tools/make_surfaces.py /tmp/scans          # pack + colour grade -> asse
 godot --headless --import
 godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> assets/baked
 python3 tools/make_surfaces.py keep marble glass   # redraw only these surfaces; the drawn ones need no scans
-godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions
+godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions, and what the bosses carry
+godot --headless --path . -s tools/bake_art.gd -- bosses  # only what the bosses carry, wear and raise from the floor (tools/bake_bosses.gd)
 ```
 
 Inventory pictures are renders in `assets/gear`. After changing gear models or adding an item kind (`Loot.art_id` names them), refresh them; this one needs a window:

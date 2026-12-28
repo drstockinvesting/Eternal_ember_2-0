@@ -74,6 +74,7 @@ var _riposte_t := 0.0
 var _gear_key := ""
 var root_t := 0.0               ## feet held fast by a room hazard: dodge or jump to tear free
 var drag := 1.0                 ## set every frame by room hazards: how fast the ground lets the hero move
+var drift := Vector3.ZERO       ## set every frame by a boss that draws the hero in
 var regen := 1.0                ## the same for stamina recovery
 var _step_t := 0.0
 var _was_air := false
@@ -287,6 +288,8 @@ func _physics_process(dt: float) -> void:
 		velocity = _vel
 	velocity += _separation()
 	if not Game.set_active("grave"): velocity *= drag
+	velocity += drift
+	drift = Vector3.ZERO
 	if root_t > 0.0 and state != S.DODGE: velocity = Vector3.ZERO
 	velocity.y = _vy
 	move_and_slide()
@@ -760,11 +763,12 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 	if state == S.DEAD or state == S.SCRIPTED or god and not o.get("force", false):
 		return "dodged"
 	var foe: Foe = o.get("foe")
-	if state == S.DODGE and _iframes > 0.0:
+	var wave: bool = o.get("wave", false) and state == S.DODGE      # a wave is jumped, not dodged
+	if state == S.DODGE and _iframes > 0.0 and not wave:
 		if not _perfect_done and st < PERFECT_DODGE:
 			_perfect_dodge()
 		return "dodged"
-	if _iframes > 0.0:
+	if _iframes > 0.0 and not wave:
 		return "dodged"
 	var to := from - global_position
 	to.y = 0.0
@@ -852,6 +856,15 @@ func _charge() -> void:
 	_charge_t = CHARGE_EVERY
 	Sfx.play("zap", -8.0)
 	Game.fx.ring(global_position, 2.4, Color(0.6, 0.8, 1.0))
+
+
+## Dragged across the floor to a point.
+func haul(to: Vector3, t: float) -> void:
+	if god or state == S.DEAD: return
+	var d := to - global_position
+	d.y = 0.0
+	_lunge = d / t
+	_lunge_t = t
 
 
 func root(t: float) -> void:

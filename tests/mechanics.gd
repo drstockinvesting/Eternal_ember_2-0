@@ -177,22 +177,25 @@ func run() -> void:
 		await frames(140)
 		ok(f.hp < 99999, "skill %s connects" % id)
 	# Every boss attack
-	for b: String in Foes.BOSSES:
+	for b: String in Bosses.ALL:
 		var fired := 0
-		for i in Foes.BOSSES[b].attacks.size():
-			f = await arena(b, 5.0, true, 3)
+		for i in Bosses.ALL[b].attacks.size():
+			f = await arena(b, 5.0, true, 51)
 			p.god = true
 			f.state = Foe.S.CHASE
 			Game.metrics.clear()
 			attack(f, i)
+			f._again.clear()
 			await frames(170)
 			if Game.metrics.get("strikes", 0) >= 1: fired += 1
+			else: print("      silent: ", f.data.attacks[i].id)
 		f = await arena(b, 5.0, true, 3)
 		p.god = true
 		f.state = Foe.S.CHASE
 		f.hp = f.max_hp * 0.4
 		await frames(5)
-		ok(fired == Foes.BOSSES[b].attacks.size() and f.phase == 1, "%s: %d attacks fire, enrages at half health" % [b, fired])
+		var paired: bool = f.data.has("pair")
+		ok(fired == Bosses.ALL[b].attacks.size() and f.phase == (0 if paired else 1), "%s: %d attacks fire%s" % [b, fired, "" if paired else ", enrages as its health falls"])
 	p.god = false
 	# Death drops Embers; revisit reclaims
 	m._load_world(1)

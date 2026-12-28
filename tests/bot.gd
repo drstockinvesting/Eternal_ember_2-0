@@ -36,7 +36,8 @@ func _physics_process(dt: float) -> void:
 	var d := Game.main.world as Dungeon
 	if d == null: return
 	var goal := Vector3.INF
-	var foe := p.pick_target(Vector3.ZERO, 40.0)
+	var foe := _prey(p)
+	_waves(p)
 	var here := d.hazard_in(d.room_at(p.global_position))
 	var refuge := _survive(d, p, here)
 	if foe:
@@ -75,6 +76,36 @@ func _physics_process(dt: float) -> void:
 			if randf() < 0.1: press("light")
 			if _stuck > 1.2: _stuck = 0.0
 	_last = p.global_position
+
+
+## Whom to go for: blooms first, and as often as `skill` allows the pillar or the one with the candle that is real.
+func _prey(p: Player) -> Foe:
+	for f in Game.foes:
+		if f is BossPart and f.what == "bloom": return f
+	for b in Game.hud.bosses:
+		if not is_instance_valid(b) or not b.alive or b.mode == "": continue
+		var k := "%s%s%d" % [b.get_instance_id(), b.mode, int(t - b._mode_t)]
+		if not _decided.has(k): _decided[k] = randf() < skill * 0.4        # it takes a moment to see through it
+		if not _decided[k]: continue
+		if b.mode == "dark": return b
+		for f in b.parts: if f.real: return f
+	return p.pick_target(Vector3.ZERO, 40.0)
+
+
+## Jumps the waves it sees coming.
+func _waves(p: Player) -> void:
+	for b in Game.hud.bosses:
+		if not is_instance_valid(b): continue
+		for w: Dictionary in b.waves:
+			if w.t < 1.0: continue
+			var side := -1.0 if w.back else 1.0
+			var at: float = (w.area.end if w.back else w.area.position)[w.axis] + side * (w.t - 1.0) * Boss.WAVE_SPEED
+			var gap: float = (p.global_position[0 if w.axis == 0 else 2] - at) * side
+			if gap < 1.0 or gap > 3.2: continue
+			var k := "w%d%.2f" % [b.get_instance_id(), t - w.t]
+			if not _decided.has(k):
+				_decided[k] = true
+				if randf() < skill: press("jump", 0.1)
 
 
 ## Reacts to a room hazard as often as `skill` allows. Returns where to go because of it, or INF.

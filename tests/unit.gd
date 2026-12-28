@@ -188,7 +188,7 @@ func _layouts() -> void:
 		ok(n == (6 + mini(4, int(lv / 2.0))) * (1 if lv < 5 else 2), "floor %d has %d rooms" % [lv, n])
 		var twice := 1 if lv < 5 else 2
 		ok((types.count("elite") == twice or (twice == 1 and types.count("elite") == 0)) and types.count("shrine") <= twice and types.count("treasure") <= 2 * twice, "special rooms seed %d" % s)
-		ok(types.count("boss" if lv % 3 == 0 else "guardian") == 1 and types.count("start") == 1, "one exit seed %d" % s)
+		ok(types.count("boss" if Bosses.at(lv) != "" else "guardian") == 1 and types.count("start") == 1, "one exit seed %d" % s)
 		# flood fill the real tiles
 		var seen := {d.rooms[0].center: true}
 		var q: Array[Vector2i] = [d.rooms[0].center]
@@ -252,7 +252,7 @@ func _looks() -> void:
 
 func _foes() -> void:
 	var lib := ActorModel.library()
-	for t: Dictionary in [Foes.MOBS, Foes.BOSSES]:
+	for t: Dictionary in [Foes.MOBS, Bosses.ALL]:
 		for k: String in t:
 			ok(ResourceLoader.exists("res://assets/characters/%s.glb" % t[k].model), "model")
 			for a: Dictionary in t[k].attacks:

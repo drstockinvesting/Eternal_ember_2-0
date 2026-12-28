@@ -4,7 +4,8 @@ render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabl
 uniform vec4 color : source_color = vec4(1.0, 0.3, 0.1, 1.0);
 uniform float progress = 1.0;   // telegraph fill 0..1, or ring radius 0..1
 uniform float alpha = 1.0;
-uniform int mode = 0;           // 0 telegraph, 1 shockwave, 2 rune circle
+uniform int mode = 0;           // 0 telegraph, 1 shockwave, 2 rune circle, 3 telegraphed lane
+uniform vec2 size = vec2(1.0, 1.0);  // half width and length of a lane in metres
 uniform float arc_cos = -1.0;   // cone half-angle (cos) for frontal attacks
 
 void fragment() {
@@ -23,6 +24,11 @@ void fragment() {
 	} else if (mode == 1) {
 		float w = 0.22 * (1.0 - progress) + 0.03;
 		a = smoothstep(progress - w, progress, r) * (1.0 - smoothstep(progress, progress + 0.02, r)) * edge;
+	} else if (mode == 3) {
+		vec2 d = (1.0 - abs(p)) * size;               // metres to the edges
+		float rim = 1.0 - smoothstep(0.1, 0.18, min(d.x, d.y));
+		float fill = (1.0 - smoothstep(progress - 0.01, progress, UV.y)) * 0.42;
+		a = rim + fill + 0.12;
 	} else {
 		float ang = atan(p.y, p.x) + TIME * 0.4;
 		a = smoothstep(0.90, 0.93, r) * edge + smoothstep(0.62, 0.64, r) * (1.0 - smoothstep(0.65, 0.67, r));

@@ -22,6 +22,7 @@ func _ready() -> void:
 	Game.profile = Game.new_profile()
 	Game.profile.seed = sd
 	Game.profile.settings.quality = 0
+	Game.profile.ended = true          # nobody here to tap the ending away
 	Arrive.at(first)
 	add_child(load("res://scenes/main.tscn").instantiate())
 	bot = TestBot.new()
@@ -64,7 +65,7 @@ func run(sd: int) -> void:
 					Game.player.state, Game.player.control, Game.player.root_t, bot._explore(d)])
 				get_tree().quit(1)
 				return
-		var boss_info := " BOSS" if n % 3 == 0 else ""
+		var boss_info := " BOSS" if Bosses.at(n) != "" else ""
 		print("seed %d floor %d%s %s in %ds | lvl %d hp %d/%d dmg %d arm %d crit %.0f%% | kills %d flasks %d embers %d shards %d" % [sd, n, boss_info, "DIED" if dead[0] else "clear", bot.t - t0, Game.profile.level,
 			Game.player.hp, Game.stats.hp, Game.stats.damage, Game.stats.armor, Game.stats.crit * 100, Game.profile.kills - k0, Game.player.flasks, Game.profile.embers, Game.profile.shards])
 		if dead[0]:

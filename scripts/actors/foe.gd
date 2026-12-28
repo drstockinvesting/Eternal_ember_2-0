@@ -1,6 +1,6 @@
 class_name Foe
 extends CharacterBody3D
-## Every enemy (mob, elite, boss). Behaviour comes from Foes data; attack tokens keep crowds fair.
+## Every enemy. Behaviour comes from Foes data; attack tokens keep crowds fair. Bosses add to it in boss.gd.
 
 signal died(foe: Foe)
 
@@ -50,10 +50,10 @@ var _zones: Array = []      # delayed ground hits {pos, r, t, dmg}
 
 
 static func create(k: String, lvl: int, elites: Array[String] = [], is_boss := false) -> Foe:
-	var f := Foe.new()
+	var f: Foe = Boss.new() if is_boss else Foe.new()
 	f.kind = k
 	f.boss = is_boss
-	f.data = Foes.BOSSES[k] if is_boss else Foes.MOBS[k]
+	f.data = Bosses.ALL[k] if is_boss else Foes.MOBS[k]
 	f.level = lvl
 	f.elite = elites
 	return f
@@ -78,6 +78,7 @@ func _ready() -> void:
 	var tint: Color = data.get("tint", Color.WHITE)
 	if not elite.is_empty():
 		tint = Color.WHITE.lerp(Foes.ELITE[elite[0]].color, 0.65)
+	model.dye = data.get("dye", model.dye)
 	model.setup(data.model, tint)
 	model.scale = Vector3.ONE * sc
 	model.equip(data.get("weapon", ""))
@@ -148,6 +149,19 @@ func _cancel_marks() -> void:
 	_marks.clear()
 
 
+# --- for bosses to fill in ---------------------------------------------------------
+func _tick(_dt: float) -> void: pass                 ## every frame while alive
+func _mark(_w: float) -> void: pass                  ## warns of an attack of a kind not known here
+func _special(_dmg: float) -> void: pass             ## such an attack lands
+func _steer(_w: float, _dt: float) -> bool: return false     ## moves during an attack; true = done
+func _follow_up() -> bool: return false              ## at the end of an attack: true = another one has begun
+
+
+## Whether an attack keeps the direction it was aimed in.
+func _aimed() -> bool:
+	return _atk.kind == "leap" or (_atk.red and boss and _atk.kind == "melee")
+
+
 # --- loop --------------------------------------------------------------------------
 func _physics_process(real_dt: float) -> void:
 	var ts := Game.foe_time
@@ -178,7 +192,8 @@ func _physics_process(real_dt: float) -> void:
 		if randf() < dt * 14.0:
 			Game.fx.burst(global_position + Vector3(randf_range(-0.3, 0.3), randf_range(0.4, 1.6), randf_range(-0.3, 0.3)) * model.scale.x, Color(1.0, 0.45, 0.1), 1, 1.0, 1.8, 0.4, Vector3.UP, 20.0, -5.0)
 		if not alive: return
-	if boss and phase == 0 and hp < max_hp * 0.5 and state in [S.CHASE, S.ATTACK]: _enter_phase()
+	_tick(dt)
+	if not alive: return
 	match state:
 		S.SPAWN:
 			_vel = Vector3.ZERO
@@ -316,6 +331,7 @@ func _begin(a: Dictionary) -> void:
 			_marks.append(Game.fx.telegraph(_atk.target, a.reach, w, red))
 		"melee":
 			if a.red and boss: _marks.append(Game.fx.telegraph(global_position, a.reach + a.lunge, w, red, _face, a.arc))
+		_: _mark(w)
 
 
 func _fwd() -> Vector3:
@@ -330,7 +346,7 @@ func _clamp_pt(p: Vector3) -> Vector3:
 func _attack(dt: float) -> void:
 	var p := Game.player
 	var w: float = _atk.wind_r
-	if st < w - 0.16 and _atk.kind != "leap" and not (_atk.red and boss and _atk.kind == "melee"):
+	if st < w - 0.16 and not _aimed():
 		_face = lerp_angle(_face, _yaw_to(p.global_position), 1.0 - exp(-9.0 * dt))
 	if not _glint and st > w - 0.38:
 		# The tell: gold = guardable, red = dodge only.
@@ -340,7 +356,8 @@ func _attack(dt: float) -> void:
 		if _atk.red or boss: Sfx.play_at("telegraph", global_position, -4.0, 0.03, 0.8 if _atk.red else 1.2)
 		model.trail.active = _atk.kind in ["melee", "slam", "leap"]
 	_vel = Vector3.ZERO
-	if _atk.kind == "leap":
+	if _steer(w, dt): pass
+	elif _atk.kind == "leap":
 		if st > w - 0.55 and st < w:
 			var d: Vector3 = _atk.target - global_position
 			d.y = 0.0
@@ -350,7 +367,7 @@ func _attack(dt: float) -> void:
 	elif _atk.lunge > 0.0 and st > w - 0.24 and st < w + 0.02:
 		var gap := (p.global_position - global_position).length() - radius
 		if gap > 1.0 or _atk.id == "thrust": _vel = _fwd() * _atk.lunge / 0.24
-	elif _atk.hit.size() > 2 and st < w + (_atk.hit[-1] - _atk.hit[0]):
+	elif _atk.kind == "melee" and _atk.hit.size() > 2 and st < w + (_atk.hit[-1] - _atk.hit[0]):
 		_vel = (p.global_position - global_position).limit_length(1.0) * 4.0   # whirlwinds chase
 		_vel.y = 0.0
 	while _atk_i < _atk.hit.size() and st >= w + (_atk.hit[_atk_i] - _atk.hit[0]) / _atk_spd:
@@ -360,6 +377,7 @@ func _attack(dt: float) -> void:
 		if state != S.ATTACK: return    # parried
 	if st > w + (_atk.hit[-1] - _atk.hit[0]) / _atk_spd + _atk.end:
 		_marks.clear()
+		if _follow_up(): return
 		_cd = _atk.cd * randf_range(0.8, 1.3) / _atk_spd * (1.0 if boss else 1.15)
 		_goto(S.CHASE)
 
@@ -391,7 +409,7 @@ func _fire() -> void:
 			var from := global_position + Vector3.UP * 1.15 + _fwd() * 0.9
 			var base := (p.global_position + Vector3.UP - from).normalized()
 			for i in int(_atk.n):
-				_shoot(from, base.rotated(Vector3.UP, (i - (_atk.n - 1) * 0.5) * 0.2) * 12.5, dmg, "bolt", Color(1.0, 0.35, 0.12) if kind != "knight" else Color(0.45, 0.6, 1.0))
+				_shoot(from, base.rotated(Vector3.UP, (i - (_atk.n - 1) * 0.5) * 0.2) * 12.5, dmg, "bolt", data.get("bolt", Color(1.0, 0.35, 0.12)))
 			Sfx.play_at("bolt", global_position)
 		"zone": _zone(_clamp_pt(p.global_position), 2.5, 0.85, dmg)
 		"zones":
@@ -407,6 +425,7 @@ func _fire() -> void:
 		"summon":
 			Sfx.play_at("roar", global_position, -6.0, 0.05, 1.5)
 			if Game.main: Game.main.summon(global_position, int(_atk.n), level)
+		_: _special(dmg)
 
 
 func _land(res: String) -> void:
@@ -465,23 +484,11 @@ func _blink(p: Vector3) -> void:
 	_cd = minf(_cd, 0.35)
 
 
-func _enter_phase() -> void:
-	phase = 1
-	_goto(S.SPAWN)
-	st = 0.9
-	model.play("Taunt", 0.8)
-	Sfx.play("roar", 2.0)
-	Game.camera.shake(1.0)
-	Game.fx.explosion(global_position, 7.0, data.tint)
-	Game.hud.banner("%s IS ENRAGED" % data.name.split(",")[0].to_upper(), Color(1, 0.3, 0.2))
-	poise = max_poise()
-
-
 # --- damage ------------------------------------------------------------------------
 func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
 	if not alive or (state == S.SPAWN and boss): return 0.0
 	var heavy: bool = o.get("heavy", false)
-	var pz: float = o.get("pz", 8.0)
+	var pz: float = o.get("pz", 8.0) * data.get("steady", 1.0)
 	var pos := global_position + Vector3.UP * 1.1 * model.scale.x
 	if data.has("shield") and not heavy and not o.get("skill", false) and not o.get("proc", false) and state == S.CHASE \
 			and _fwd().dot((Game.player.global_position - global_position).normalized()) > 0.3:
@@ -558,7 +565,7 @@ func _stun(t: float) -> void:
 func parried() -> void:
 	if not alive: return
 	if boss:
-		poise -= max_poise() * 0.22
+		poise -= max_poise() * data.get("parry", 0.22)
 		_poise_t = 5.0
 		_goto(S.STUN)
 		_stag = 1.0 if poise > 0.0 else 3.6

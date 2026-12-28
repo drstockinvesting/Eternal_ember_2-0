@@ -528,7 +528,7 @@ func _gate() -> void:
 	h.add_child(l)
 	h.add_child(_step(1, f < Game.profile.max_floor))
 	var info: Array = [[Looks.theme(f).name + (", in ruins" if Looks.ruined(f) else ""), Ui.TEXT]]
-	if f % 3 == 0: info.append(["Boss: " + Foes.BOSSES[Foes.boss_for(f)].name, Color("ff9a52")])
+	if Bosses.at(f) != "": info.append(["Boss: " + Bosses.title(f), Color("ff9a52")])
 	var lost: Dictionary = Game.profile.lost
 	if not lost.is_empty(): info.append(["%s lost Embers burn on floor %d" % [Loot.short(lost.amount), lost.floor], Color(0.55, 1.0, 0.66)])
 	for i: Array in info:
@@ -567,7 +567,7 @@ func _step(dir: int, on: bool) -> Button:
 
 func _portal() -> void:
 	var n: int = Game.main.level + 1
-	_gateway("The Way Opens", [["Descend", "Floor %d%s" % [n, ", Boss" if n % 3 == 0 else ""], func() -> void:
+	_gateway("The Way Opens", [["Descend", "Floor %d%s" % [n, ", Boss" if Bosses.at(n) != "" else ""], func() -> void:
 		Game.main.close_menu()
 		Game.main.go(n)],
 		["Return to the Hearth", "", func() -> void:

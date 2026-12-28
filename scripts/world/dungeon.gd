@@ -18,7 +18,6 @@ var rooms: Array[Dictionary] = []
 var current := 0
 var active_room := -1
 var visited := {}
-var boss: Foe
 var cleared_exit := false
 var _waves: Array = []
 var _wave_t := 0.0
@@ -482,7 +481,7 @@ func _tick_hazards(dt: float, p: Player) -> void:
 			if near or z.meter > 0.0: z.tick(dt, p)
 			if p.state == Player.S.DEAD: return
 			dark = dark or (z.kind == "shadow" and z.holds(p.global_position) and not z.in_safe_spot(p.global_position))
-	gloom = move_toward(gloom, 1.0 if dark else 0.0, dt * 2.5)
+	gloom = move_toward(gloom, 1.0 if dark or blackout else 0.0, dt * 2.5)
 
 
 ## Stormglass: a hazard room wears its own foes down.
@@ -533,7 +532,9 @@ func _begin(r: Dictionary) -> void:
 func _plan(r: Dictionary) -> Array:
 	var out := []
 	if r.type == "boss":
-		return [[{"kind": Foes.boss_for(level), "boss": true}]]
+		var id := Bosses.at(level)
+		if not Bosses.ALL[id].has("with"): return [[{"kind": id, "boss": true}]]
+		return [[{"kind": id, "boss": true, "pos": center(r) + Vector3(-3.5, 0, 0)}, {"kind": Bosses.ALL[id].with, "boss": true, "pos": center(r) + Vector3(3.5, 0, 0)}]]
 	var waves := 2 + (1 if level >= 4 and rng.randf() < 0.5 else 0)
 	var far: float = r.depth * (0.2 if DungeonGen.is_big(level) else 0.4)      # big floors run about twice as deep
 	var size := mini(5 + int(level * 0.5) + int(far), 11)
@@ -637,8 +638,7 @@ func _spawn(spec: Dictionary) -> Foe:
 	f.reset_physics_interpolation()
 	_spawned += 1
 	if f.boss:
-		boss = f
-		Game.hud.boss = f
+		Game.hud.bosses.append(f)
 		Game.hud.banner(f.data.name.to_upper(), Color(1.0, 0.45, 0.3), "Floor %d" % level)
 		Sfx.play("roar")
 		Game.camera.shake(0.7)
@@ -658,7 +658,8 @@ func _on_died(f: Foe) -> void:
 		if z.kind == "blood": Game.player.heal(Game.stats.hp * RoomHazard.BLOOD_KILL)
 	var mult := pow(1.17, level - 1)
 	_embers(p, int(f.data.embers * mult * (4.0 if not f.elite.is_empty() else 1.0)))
-	if f.boss:
+	if f.boss and Game.foes.any(func(o: Foe) -> bool: return o.boss): pass       # its other half still stands
+	elif f.boss:
 		for i in 5: drop(p, _roll(Loot.EPIC if i == 0 else (Loot.RARE if i < 3 else Loot.MAGIC)))
 		if Game.rng.randf() < 0.45:
 			var best := Loot.SET if level >= Loot.SET_FROM and Game.rng.randf() < 0.5 else Loot.LEGENDARY
@@ -680,7 +681,7 @@ func _finish() -> void:
 	var r := rooms[active_room]
 	r.cleared = true
 	active_room = -1
-	Game.hud.boss = null
+	Game.hud.bosses.clear()
 	for b in _barriers: b.queue_free()
 	_barriers.clear()
 	Sfx.music("music_hub")

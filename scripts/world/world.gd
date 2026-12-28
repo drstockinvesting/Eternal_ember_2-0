@@ -28,6 +28,7 @@ var _mark_lights: Array[OmniLight3D] = []    # one at each landmark that gives l
 var torches: Array[Vector3] = []             # every wall torch, lit or merely burning
 var gloom := 0.0                             # 0..1, how far a hazard has swallowed the light around the hero
 var _env: Environment
+var blackout := false                        # every light on the walls is out
 var _seen_gloom := 0.0
 
 
@@ -447,7 +448,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(Game.player): _hero_light.position = Game.player.get_global_transform_interpolated().origin + Vector3(0, 3.4, 0.6)
 	if _env and gloom != _seen_gloom:
 		_seen_gloom = gloom
-		_env.ambient_light_energy = (0.7 if Game.setting("quality") > 0 else 1.0) * (1.0 - 0.6 * gloom)
+		_env.ambient_light_energy = (0.7 if Game.setting("quality") > 0 else 1.0) * (1.0 - (0.85 if blackout else 0.6) * gloom)
 		_hero_light.light_energy = 1.7 * (1.0 - 0.6 * gloom)
 	_cull_t -= dt
 	if _cull_t > 0.0 or not is_instance_valid(Game.player): return
@@ -457,7 +458,7 @@ func _process(dt: float) -> void:
 		var o := (Vector2(c) + Vector2(0.5, 0.5)) * DungeonGen.CELL * T
 		_chunks[c].visible = o.distance_to(Vector2(p.x, p.z)) < 82.0
 	var flick := Time.get_ticks_msec() * 0.001
-	for l in _mark_lights: l.visible = l.global_position.distance_to(p) < 30.0
+	for l in _mark_lights: l.visible = l.global_position.distance_to(p) < 30.0 and not blackout
 	for l in _torch_lights:
-		l.visible = l.global_position.distance_to(p) < 34.0
+		l.visible = l.global_position.distance_to(p) < 34.0 and not blackout
 		l.light_energy = 6.0 + sin(flick * 9.0 + l.position.x) * 0.5

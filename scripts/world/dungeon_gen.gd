@@ -39,7 +39,7 @@ static func generate(seed_v: int, level: int) -> Dictionary:
 	for l: Array in links:
 		degree[l[0]] += 1
 		degree[l[1]] += 1
-	var boss := level % 3 == 0
+	var boss := Bosses.at(level) != ""
 	var rooms: Array[Dictionary] = []
 	var treasure := 0
 	for i in cells.size():

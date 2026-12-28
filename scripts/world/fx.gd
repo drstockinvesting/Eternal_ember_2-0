@@ -139,6 +139,16 @@ func telegraph(pos: Vector3, radius: float, dur: float, c := Color(1.0, 0.2, 0.0
 	return d
 
 
+## A telegraphed strip of floor, `length` metres from `from` along `yaw`.
+func lane(from: Vector3, yaw: float, length: float, width: float, dur: float, c := Color(1.0, 0.2, 0.08)) -> Dictionary:
+	var fwd := Vector3(sin(yaw), 0, cos(yaw))
+	var d := _disc(from + fwd * length * 0.5, 1.0, c, dur, 3)
+	d.node.scale = Vector3(width * 0.5, 1, length * 0.5)
+	d.node.rotation.y = yaw
+	d.mat.set_shader_parameter("size", Vector2(width * 0.5, length * 0.5))
+	return d
+
+
 func ring(pos: Vector3, radius: float, c: Color, dur := 0.35) -> void:
 	_disc(pos, radius, c, dur, 1)
 
@@ -205,10 +215,10 @@ func _process(dt: float) -> void:
 				l.visible = false
 	for i in range(_discs.size() - 1, -1, -1):
 		var d: Dictionary = _discs[i]
-		d.t += dt * (Game.foe_time if d.mode == 0 else 1.0)
+		d.t += dt * (Game.foe_time if d.mode in [0, 3] else 1.0)
 		var k: float = clampf(d.t / d.dur, 0.0, 1.0)
 		match d.mode:
-			0: d.mat.set_shader_parameter("progress", k)
+			0, 3: d.mat.set_shader_parameter("progress", k)
 			1:
 				d.mat.set_shader_parameter("progress", 1.0 - pow(1.0 - k, 3.0))
 				d.mat.set_shader_parameter("alpha", 1.0 - k * k)

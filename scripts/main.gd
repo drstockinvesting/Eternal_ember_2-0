@@ -80,7 +80,7 @@ func _load_world(n: int) -> void:
 	for p in get_tree().get_nodes_in_group("projectile"): p.queue_free()
 	Game.foes.clear()
 	fx.clear()
-	hud.boss = null
+	hud.bosses.clear()
 	level = n
 	if n == 0:
 		var h := Hub.new()
@@ -163,6 +163,33 @@ func _on_floor_cleared() -> void:
 	Game.profile.max_floor = maxi(Game.profile.max_floor, level + 1)
 	Game.profile.best_floor = maxi(Game.profile.best_floor, level)
 	Game.save_game()
+	if Bosses.at(level) == "shatterer" and not Game.profile.ended: _ending()
+
+
+## Once the loot has landed. Afterwards the hero stands in the same room, the way down open.
+func _ending() -> void:
+	var here := world
+	var wait := 3.5
+	while wait > 0.0 or menus.current != "" or _busy:
+		await get_tree().process_frame
+		if world != here or player.state == Player.S.DEAD: return
+		wait -= get_process_delta_time()
+	_busy = true
+	Controls.gameplay = false
+	hud.release_touches()
+	get_tree().paused = true
+	Game.profile.ended = true
+	Game.save_game()
+	hud.visible = false
+	var e := Ending.new()
+	hud.get_parent().add_child(e)
+	Sfx.play("ignite", -4.0, 0.0, 0.6)
+	await e.finished
+	get_tree().paused = false
+	hud.visible = true
+	Controls.gameplay = true
+	player._buf = ""
+	_busy = false
 
 
 func _on_death() -> void:
@@ -177,7 +204,7 @@ func _on_death() -> void:
 	Game.save_game()
 	Game.profile_changed.emit()
 	Sfx.music("")
-	hud.boss = null
+	hud.bosses.clear()
 	camera.cinematic = 0.15
 	hud.banner("YOU FELL", Color(0.85, 0.15, 0.1), "%s Embers lie on floor %d" % [Loot.short(amount), level] if amount > 0 else "", 3.2)
 	await get_tree().create_timer(3.0).timeout

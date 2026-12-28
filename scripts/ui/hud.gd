@@ -3,7 +3,7 @@ extends Control
 ## Immediate-mode HUD + touch controls. One canvas item = minimal overdraw and draw calls on phones.
 
 const MAX_NUMBERS := 40
-var boss: Foe
+var bosses: Array[Foe] = []
 var prompt := ""
 var _nums: Array = []
 var _banner := {}
@@ -177,7 +177,7 @@ func _draw() -> void:
 	_draw_style(p)
 	if Game.main.world is Dungeon: _draw_map(p, Game.main.world)
 	_draw_toasts()
-	if is_instance_valid(boss) and boss.alive: _draw_boss()
+	if bosses.any(func(b: Variant) -> bool: return is_instance_valid(b) and b.alive): _draw_boss()
 	elif Game.main.world is Dungeon: _draw_hazard(p, Game.main.world)
 	if not _banner.is_empty(): _draw_banner()
 	if not _tip.is_empty(): _draw_tip()
@@ -339,10 +339,19 @@ func _draw_boss() -> void:
 	var w := minf(620.0, size.x * 0.46)
 	var x := (size.x - w) * 0.5
 	var y := _m.y + 44.0
-	_txt(Ui.title_font, Vector2(size.x * 0.5, y - 9), boss.data.name, 23, Color(1, 0.88, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
-	_bar(Rect2(x, y, w, 13), boss.hp / boss.max_hp, Color(0.8, 0.14, 0.1))
-	draw_rect(Rect2(x + w * 0.5 - 1, y, 2, 13), Color(0, 0, 0, 0.7))
-	_bar(Rect2(x, y + 18, w, 4), boss.poise / boss.max_poise() if boss.state != Foe.S.STUN else 0.0, Color(0.95, 0.85, 0.45))
+	var each := (w + 14.0) / bosses.size() - 14.0          # two at once share the width
+	var named := false
+	for i in bosses.size():
+		var at := x + i * (each + 14.0)
+		if not is_instance_valid(bosses[i]):
+			_bar(Rect2(at, y, each, 13), 0.0, Color(0.8, 0.14, 0.1))
+			continue
+		var b: Boss = bosses[i]
+		if not named: _txt(Ui.title_font, Vector2(size.x * 0.5, y - 9), b.data.name, 23, Color(1, 0.88, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
+		named = true
+		_bar(Rect2(at, y, each, 13), maxf(b.hp, 0.0) / b.max_hp, Color(0.8, 0.14, 0.1))
+		for c: float in b.cuts: draw_rect(Rect2(at + each * c - 1, y, 2, 13), Color(0, 0, 0, 0.7))
+		_bar(Rect2(at, y + 18, each, 4), b.poise / b.max_poise() if b.state != Foe.S.STUN and b.alive else 0.0, Color(0.95, 0.85, 0.45))
 
 
 ## What fills this room, what to do about it, and how to end it.

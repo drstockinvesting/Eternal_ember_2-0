@@ -7,6 +7,7 @@ uniform sampler2DArray normal_tex : filter_linear_mipmap, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec4 glow : source_color = vec4(0.0);
 uniform vec4 rim : source_color = vec4(0.0);
+uniform vec4 dye : source_color = vec4(1.0, 1.0, 1.0, 0.0);      // actors only: colour of cloth and leather, a = how much it covers their own
 uniform vec4 moss : source_color = vec4(0.1, 0.12, 0.05, 0.0);   // world only: growth colour, a = coverage
 uniform float wet = 0.0;                                         // world only: puddles on floors
 uniform float dirt = 1.0;                                        // world only: how much earth drifts over the floor
@@ -59,7 +60,11 @@ void fragment() {
 	a = mix(a, snow.rgb * (0.75 + 0.5 * macro), s);
 	n = mix(n, vec3(0.5, 0.5, 0.8), s * 0.8);
 #endif
-	ALBEDO = a * v_col * tint.rgb;
+	vec3 col = v_col;
+#ifdef ACTOR
+	if (v_layer == 6.0 || v_layer == 7.0) col = mix(col, dye.rgb * (0.35 + 2.2 * dot(col, vec3(0.3, 0.5, 0.2))), dye.a);
+#endif
+	ALBEDO = a * col * tint.rgb;
 	METALLIC = metal ? 0.8 : 0.0;
 	SPECULAR = 0.4;
 	ROUGHNESS = clamp(n.b, 0.08, 1.0);

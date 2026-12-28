@@ -1,11 +1,12 @@
 class_name Foes
 extends RefCounted
-## Enemy archetypes, bosses, elite modifiers.
+## Enemy archetypes and elite modifiers. Bosses are in bosses.gd.
 ## Attack: wind = telegraph seconds until the blow lands (always readable, regardless of clip length).
 ## red = cannot be guarded, must be dodged.
 
 const _A := {"kind": "melee", "from": 0.0, "hit": [0.4], "wind": 0.6, "max": 2.4, "min": 0.0, "reach": 2.5, "arc": 110.0, "dmg": 1.0, "lunge": 1.5,
-	"cd": 1.4, "red": false, "end": 0.45, "n": 1, "w": 1.0, "phase": 0}
+	"cd": 1.4, "red": false, "end": 0.45, "n": 1, "w": 1.0, "phase": 0,
+	"until": 99, "next": "", "chained": false, "every": 0.0, "at": "self", "len": 18.0, "width": 2.2, "spread": 0.0, "pull": 0.0, "blink": false, "spikes": "boss_glass_spikes"}      # these are for bosses, see bosses.gd
 
 const MOBS := {
 	"minion": {"name": "Hollow", "model": "Skeleton_Minion", "hp": 30.0, "dmg": 9.0, "speed": 4.6, "poise": 8.0, "embers": 6, "weapon": "Skeleton_Blade", "scale": 0.92,
@@ -30,30 +31,6 @@ const MOBS := {
 			{"id": "eruption", "kind": "zone", "anim": "Spellcast_Raise", "hit": [0.5], "wind": 0.8, "max": 18.0, "cd": 4.5, "red": true, "dmg": 1.3}]},
 }
 
-const BOSSES := {
-	"butcher": {"name": "Hrodgar, the Pit Butcher", "model": "Barbarian", "hp": 620.0, "dmg": 20.0, "speed": 4.6, "poise": 220.0, "embers": 220, "weapon": "axe_2handed", "scale": 1.75, "tint": Color(1.0, 0.45, 0.35),
-		"attacks": [
-			{"id": "sweep", "anim": "2H_Melee_Attack_Slice", "hit": [0.38], "wind": 0.8, "arc": 220.0, "reach": 4.6, "max": 4.6, "lunge": 2.5, "cd": 1.3},
-			{"id": "crush", "kind": "slam", "anim": "2H_Melee_Attack_Chop", "from": 0.1, "hit": [0.82], "wind": 1.05, "reach": 5.0, "max": 6.0, "red": true, "dmg": 1.5, "lunge": 2.5, "cd": 1.7},
-			{"id": "whirl", "anim": "2H_Melee_Attack_Spin", "from": 0.2, "hit": [0.72, 1.15, 1.6], "wind": 0.9, "arc": 360.0, "reach": 4.6, "max": 7.0, "lunge": 6.0, "dmg": 0.8, "cd": 2.0},
-			{"id": "leap", "kind": "leap", "anim": "1H_Melee_Attack_Jump_Chop", "hit": [0.72], "wind": 1.0, "reach": 4.8, "min": 6.0, "max": 20.0, "red": true, "dmg": 1.4, "cd": 1.6},
-			{"id": "quake", "kind": "rings", "anim": "2H_Melee_Attack_Chop", "from": 0.1, "hit": [0.82], "wind": 1.2, "max": 20.0, "n": 3, "red": true, "cd": 2.4, "phase": 1}]},
-	"knight": {"name": "Sir Malgrave, Oathless", "model": "Knight", "hp": 700.0, "dmg": 21.0, "speed": 5.4, "poise": 260.0, "embers": 320, "weapon": "sword_2handed", "scale": 1.6, "tint": Color(0.5, 0.55, 0.85),
-		"attacks": [
-			{"id": "combo", "anim": "2H_Melee_Attack_Slice", "hit": [0.38], "wind": 0.6, "arc": 180.0, "reach": 4.4, "max": 4.6, "lunge": 3.0, "cd": 0.35},
-			{"id": "chop", "anim": "2H_Melee_Attack_Chop", "from": 0.25, "hit": [0.82], "wind": 0.7, "arc": 90.0, "reach": 4.6, "max": 4.8, "lunge": 3.0, "dmg": 1.3, "cd": 1.3},
-			{"id": "thrust", "anim": "2H_Melee_Attack_Stab", "hit": [0.38], "wind": 0.85, "arc": 60.0, "reach": 5.0, "min": 4.5, "max": 13.0, "lunge": 11.0, "red": true, "dmg": 1.4, "cd": 1.4},
-			{"id": "blades", "kind": "volley", "anim": "2H_Melee_Attack_Slice", "hit": [0.38], "wind": 0.75, "min": 5.0, "max": 20.0, "n": 5, "dmg": 0.7, "cd": 1.6},
-			{"id": "judgement", "kind": "zones", "anim": "Spellcast_Raise", "hit": [0.5], "wind": 0.9, "max": 20.0, "n": 7, "red": true, "dmg": 1.2, "cd": 2.2, "phase": 1}]},
-	"witch": {"name": "Veyra, the Cinder Witch", "model": "Mage", "hp": 560.0, "dmg": 20.0, "speed": 4.4, "poise": 180.0, "embers": 420, "weapon": "staff", "scale": 1.55, "tint": Color(0.85, 0.4, 0.9), "ranged": 9.0,
-		"attacks": [
-			{"id": "volley", "kind": "volley", "anim": "Spellcast_Shoot", "hit": [0.3], "wind": 0.7, "max": 20.0, "n": 7, "dmg": 0.7, "cd": 1.4},
-			{"id": "eruptions", "kind": "zones", "anim": "Spellcast_Raise", "hit": [0.5], "wind": 0.85, "max": 22.0, "n": 6, "red": true, "cd": 2.0},
-			{"id": "nova", "kind": "slam", "anim": "2H_Melee_Attack_Spin", "hit": [0.72], "wind": 0.9, "max": 5.0, "reach": 5.5, "red": true, "dmg": 1.2, "lunge": 0.0, "cd": 1.4, "w": 2.5},
-			{"id": "summon", "kind": "summon", "anim": "Spellcast_Summon", "hit": [1.4], "wind": 1.3, "max": 30.0, "n": 3, "cd": 3.0, "w": 0.6},
-			{"id": "spiral", "kind": "rings", "anim": "Spellcast_Raise", "hit": [0.5], "wind": 1.0, "max": 30.0, "n": 4, "red": true, "cd": 2.2, "phase": 1}]},
-}
-
 const ELITE := {
 	"frenzied": {"name": "Frenzied", "color": Color(1.0, 0.25, 0.2), "desc": "attacks and moves faster"},
 	"molten": {"name": "Molten", "color": Color(1.0, 0.55, 0.1), "desc": "erupts on death"},
@@ -67,10 +44,6 @@ static func attack(src: Dictionary) -> Dictionary:
 	var a := _A.duplicate()
 	a.merge(src, true)
 	return a
-
-
-static func boss_for(level: int) -> String:
-	return ["butcher", "knight", "witch"][int(level / 3.0 - 1.0) % 3]
 
 
 ## Foes toughen quickly over the opening floors, ease into the middle ones, then grow only as fast as good gear does,

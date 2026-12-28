@@ -8,12 +8,14 @@ const LOOPS: Array[String] = ["Idle", "Idle_Combat", "Idle_B", "Running_A", "Run
 
 static var _lib: AnimationLibrary
 static var _eye_mat: StandardMaterial3D
+static var _none_mat: StandardMaterial3D
 static var _flash_mats := {}
 
 var anim: AnimationPlayer
 var skeleton: Skeleton3D
 var body: MeshInstance3D          # surfaces: body, then helmet / cape / glow where the model has them
 var rim := Color(0.16, 0.18, 0.24)
+var dye := Color(1, 1, 1, 0)       ## set before setup: colour of cloth and leather, a = how much it covers their own
 var hand_r: BoneAttachment3D
 var hand_l: BoneAttachment3D
 var trail: WeaponTrail
@@ -62,7 +64,30 @@ func set_tint(c: Color, part := "") -> void:
 		if n == "glow":
 			body.set_surface_override_material(s, _eyes())
 		elif part == "" or part == n:
-			body.set_surface_override_material(s, Art.material("actor", c, Color.BLACK, {"rim": rim}))
+			body.set_surface_override_material(s, Art.material("actor", c, Color.BLACK, {"rim": rim, "dye": dye} if dye.a > 0.0 else {"rim": rim}))
+
+
+## Takes off a part the model comes with ("helmet", "cape").
+func strip(part: String) -> void:
+	var mesh := body.mesh as ArrayMesh
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_name(s) == part: body.set_surface_override_material(s, _none())
+
+
+static func _none() -> Material:
+	if _none_mat == null:
+		_none_mat = StandardMaterial3D.new()
+		_none_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_none_mat.albedo_color = Color(0, 0, 0, 0)
+	return _none_mat
+
+
+## Hangs a baked piece on a bone. It is modelled in place on a standing figure.
+func wear(bone: String, piece: String, tint := Color.WHITE) -> void:
+	var b := _hand(bone)
+	var n := Art.node(piece, "prop", tint)
+	n.transform = skeleton.get_bone_global_rest(skeleton.find_bone(bone)).affine_inverse()
+	b.add_child(n)
 
 
 static func _eyes() -> Material:
