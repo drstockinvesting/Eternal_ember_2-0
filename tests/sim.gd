@@ -46,14 +46,22 @@ func run(sd: int) -> void:
 		var dead := [false]
 		var cb := func() -> void: dead[0] = true
 		Game.player.died.connect(cb, CONNECT_ONE_SHOT)
+		var mark := ""              # what counts as getting somewhere
+		var moved := bot.t
 		while not d.cleared_exit and not dead[0]:
 			await get_tree().physics_frame
+			var now := "%d %d %d %d" % [Game.profile.kills, d.visited.size(), d.rooms.filter(func(r: Dictionary) -> bool: return r.cleared).size(), d.interactables.size()]
+			if now != mark:
+				mark = now
+				moved = bot.t
 			if bot.t - last > 30.0:
 				last = bot.t
 				bot.manage()
-			if bot.t - t0 > 1500.0:
+			if bot.t - moved > 90.0:
 				var left := Game.foes.map(func(f: Foe) -> String: return "%s@%s s%d" % [f.kind, f.global_position, f.state])
-				printerr("STUCK seed %d floor %d room %d active %d pos %s foes %s" % [sd, n, d.current, d.active_room, Game.player.global_position, left])
+				var h := d.hazard_in(d.current)
+				printerr("STUCK seed %d floor %d after %ds room %d active %d pos %s foes %s hazard %s ends by %s at %s | hero state %s control %s held %.1f next %s" % [sd, n, bot.t - t0, d.current, d.active_room, Game.player.global_position, left, h.get("effects"), h.get("end"), h.get("source"),
+					Game.player.state, Game.player.control, Game.player.root_t, bot._explore(d)])
 				get_tree().quit(1)
 				return
 		var boss_info := " BOSS" if n % 3 == 0 else ""

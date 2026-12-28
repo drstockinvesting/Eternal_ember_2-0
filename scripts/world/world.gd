@@ -23,6 +23,10 @@ var _lid: Node3D                           # floor lying over a stairwell that h
 var _cull_t := 0.0
 var _hero_light := OmniLight3D.new()
 var _torch_lights: Array[OmniLight3D] = []
+var torches: Array[Vector3] = []             # every wall torch, lit or merely burning
+var gloom := 0.0                             # 0..1, how far a hazard has swallowed the light around the hero
+var _env: Environment
+var _seen_gloom := 0.0
 
 
 func pos(t: Vector2i) -> Vector3:
@@ -98,6 +102,7 @@ func setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	_env = env
 	var sun := DirectionalLight3D.new()
 	sun.light_color = theme.sun
 	sun.light_energy = 0.55
@@ -379,6 +384,7 @@ func torch(t: Vector2i, d: Vector2i, light: bool) -> void:
 	var f := Game.fx.flame(1.1, theme.torch)
 	add_child(f)
 	f.position = p + Vector3(-d.x, 0, -d.y) * 0.42 + Vector3.UP * 0.55
+	torches.append(f.position)
 	if light:
 		var l := OmniLight3D.new()
 		l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.55 if theme.torch.r < 0.9 else 0.2)     # vivid flame, believable light
@@ -427,6 +433,10 @@ func on_break(_p: Vector3) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(Game.player): _hero_light.position = Game.player.get_global_transform_interpolated().origin + Vector3(0, 3.4, 0.6)
+	if _env and gloom != _seen_gloom:
+		_seen_gloom = gloom
+		_env.ambient_light_energy = (0.7 if Game.setting("quality") > 0 else 1.0) * (1.0 - 0.6 * gloom)
+		_hero_light.light_energy = 1.7 * (1.0 - 0.6 * gloom)
 	_cull_t -= dt
 	if _cull_t > 0.0 or not is_instance_valid(Game.player): return
 	_cull_t = 0.25

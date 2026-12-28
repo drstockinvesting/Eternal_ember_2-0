@@ -26,6 +26,9 @@ var _barriers: Array[Node3D] = []
 var _spawn_q: Array = []
 var _spawned := 0
 var _way_down := 0             # 0 sealed, 1 opening, 2 open
+var hazards: Array = []        # from Hazards.plan, plus {on, seen, nodes, lit}
+var _reserved := {}            # wall tiles kept clear for a switch
+var _lifted_t := -10.0
 
 
 func build(lvl: int, seed_v: int) -> void:
@@ -42,9 +45,13 @@ func build(lvl: int, seed_v: int) -> void:
 	open_stairs("up")
 	seal_stairs()
 	add_interactable(stairs.up * Vector3(0, 0, -2.5), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 5.0)
+	hazards = layout.hazards
+	for h: Dictionary in hazards:
+		if h.end == "switch": h["wall"] = _switch_wall(rooms[h.source])
 	for r in rooms:
 		r["cleared"] = r.type in ["start", "treasure", "shrine"]
 		_decorate(r)
+	for i in hazards.size(): _build_hazard(i)
 	flush()
 	_place_lost()
 	Sfx.music("music_hub")
@@ -111,6 +118,7 @@ func _decorate(r: Dictionary) -> void:
 		var t: Vector2i = e[0]
 		var d: Vector2i = e[1]
 		if tiles.has(t + d) or t in _stair_tiles: continue
+		if _reserved.has(t): continue        # a lever stands here, with no torch or crates to hide it
 		var lane: bool = t.x in [c.x, c.x - 1] or t.y in [c.y, c.y - 1]
 		n += 1
 		if n % 4 == 1:
@@ -234,6 +242,179 @@ func _place_lost() -> void:
 		Game.hud.banner("EMBERS RECLAIMED", Color(0.45, 1.0, 0.6), "+" + Loot.short(l.amount))
 
 
+# --- room hazards -------------------------------------------------------------------------
+const NOTICE := 6.0      # metres outside a hazard's room at which its warning shows: always before the doors can seal
+
+## A stretch of wall for a lever, away from doorways and stairs.
+func _switch_wall(r: Dictionary) -> Array:
+	var rect: Rect2i = r.rect
+	var c: Vector2i = r.center
+	var fits := []
+	for x in range(rect.position.x + 1, rect.end.x - 1):
+		for e: Array in [[Vector2i(x, rect.position.y), Vector2i.UP], [Vector2i(x, rect.end.y - 1), Vector2i.DOWN]]: fits.append(e)
+	for y in range(rect.position.y + 1, rect.end.y - 1):
+		for e: Array in [[Vector2i(rect.position.x, y), Vector2i.LEFT], [Vector2i(rect.end.x - 1, y), Vector2i.RIGHT]]: fits.append(e)
+	var free := fits.filter(func(e: Array) -> bool:
+		return not tiles.has(e[0] + e[1]) and e[0] not in _stair_tiles and not _reserved.has(e[0]) \
+			and e[0].x not in [c.x, c.x - 1] and e[0].y not in [c.y, c.y - 1])
+	if free.is_empty(): free = fits.filter(func(e: Array) -> bool: return not tiles.has(e[0] + e[1]))
+	var pick: Array = free[hash([layout.seed, r.id]) % free.size()]
+	_reserved[pick[0]] = true
+	return pick
+
+
+func _build_hazard(i: int) -> void:
+	var h: Dictionary = hazards[i]
+	h["on"] = true
+	h["seen"] = false
+	h["nodes"] = []
+	h["lit"] = 0
+	var dice := RandomNumberGenerator.new()
+	dice.seed = hash([layout.seed, "hazard", i])
+	for id: int in h.rooms:
+		var r := rooms[id]
+		var room := Rect2(Vector2(r.rect.position) * T, Vector2(r.rect.size) * T)
+		for k: String in h.effects:
+			var safe: Array[Vector3] = []
+			if k == "shadow":
+				for t in torches:
+					if room.has_point(Vector2(t.x, t.z)): safe.append(t)
+			elif k == "poison":              # one pocket to each side of the room, never on top of each other
+				var turn := dice.randf() * TAU
+				for n in 3:
+					var a := turn + n * TAU / 3.0
+					safe.append(center(r) + Vector3(sin(a) * room.size.x, 0, cos(a) * room.size.y) * 0.29)
+			var z := RoomHazard.create(k, room, safe, dice)
+			add_child(z)
+			h.nodes.append(z)
+	var e: Dictionary = Hazards.EFFECTS[h.effects[0]]
+	match h.end:
+		"switch": _lever(h, e.color)
+		"braziers":
+			var r := rooms[h.rooms[0]]
+			for n in 3:
+				var a := n * TAU / 3.0 + PI / 6.0
+				_brazier(h, center(r) + Vector3(sin(a), 0, cos(a)) * mini(r.rect.size.x, r.rect.size.y) * T * 0.27)
+
+
+func _lever(h: Dictionary, c: Color) -> void:
+	var d := Vector3(h.wall[1].x, 0, h.wall[1].y)
+	var p := pos(h.wall[0]) + d * 1.0
+	h["lever"] = p
+	_stair_part(self, "post_" + theme.wall, p)
+	box(Vector3(1, 1.4, 1), Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.7))
+	var iron := StandardMaterial3D.new()
+	iron.albedo_color = Color(0.32, 0.3, 0.3)
+	iron.metallic = 0.8
+	iron.roughness = 0.45
+	var arm := Node3D.new()
+	add_child(arm)
+	arm.position = p + Vector3.UP * 1.3
+	arm.rotation = Vector3(0, atan2(d.x, d.z), 0)
+	var rod := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.07
+	cyl.bottom_radius = 0.1
+	cyl.height = 1.4
+	rod.mesh = cyl
+	rod.material_override = iron
+	rod.position.y = 0.65
+	arm.add_child(rod)
+	var knob := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.26
+	ball.height = 0.52
+	knob.mesh = ball
+	var glow := StandardMaterial3D.new()
+	glow.albedo_color = c
+	glow.emission_enabled = true
+	glow.emission = c
+	glow.emission_energy_multiplier = 2.0
+	knob.material_override = glow
+	knob.position.y = 1.4
+	arm.add_child(knob)
+	arm.rotation.x = -0.7      # leaning out into the room
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = 4.0
+	l.omni_range = 7.0
+	l.position = p + Vector3.UP * 2.2 - d * 0.6
+	add_child(l)
+	var it := add_interactable(p, "Throw the switch", Callable(), 2.8)
+	it.fn = func() -> void:
+		interactables.erase(it)
+		create_tween().tween_property(arm, "rotation:x", 0.1, 0.25).set_trans(Tween.TRANS_BACK)
+		glow.emission_energy_multiplier = 0.0
+		glow.albedo_color = Color(0.2, 0.18, 0.17)
+		l.queue_free()
+		Sfx.play("chain", 0.0, 0.05, 0.7)
+		end_hazard(h)
+
+
+func _brazier(h: Dictionary, p: Vector3) -> void:
+	_stair_part(self, "post_" + theme.wall, p)
+	box(Vector3(1, 1.4, 1), Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.7))
+	var it := add_interactable(p, "Light the brazier", Callable(), 2.7)
+	it["brazier"] = h
+	it.fn = func() -> void:
+		interactables.erase(it)
+		var f := Game.fx.flame(1.4, theme.torch)
+		add_child(f)
+		f.position = p + Vector3.UP * 1.3
+		Game.fx.burst(p + Vector3.UP * 1.5, theme.torch, 18, 5.0, 1.4, 0.5)
+		Sfx.play("ignite", -4.0)
+		h.lit += 1
+		if h.lit >= 3: end_hazard(h)
+		else: Game.toast.emit("%d of 3 braziers lit" % h.lit, theme.torch.lightened(0.2))
+
+
+func end_hazard(h: Dictionary) -> void:
+	if not h.on: return
+	h.on = false
+	for z: RoomHazard in h.nodes: z.stop()
+	h.nodes.clear()
+	for i: Dictionary in interactables.duplicate():
+		if i.has("brazier") and is_same(i.brazier, h): interactables.erase(i)
+	_lifted_t = Time.get_ticks_msec() * 0.001
+	var e: Dictionary = Hazards.EFFECTS[h.effects[0]]
+	Game.hud.banner("%s ENDED" % hazard_name(h).to_upper(), e.color.lightened(0.25), "%d rooms are safe again" % h.rooms.size() if h.rooms.size() > 1 else "The room is safe again", 2.2)
+	Sfx.play("levelup", -5.0, 0.0, 0.8)
+
+
+func hazard_name(h: Dictionary) -> String:
+	return " and ".join(h.effects.map(func(k: String) -> String: return Hazards.EFFECTS[k].name))
+
+
+## The hazard that fills this room, {} once it has ended.
+func hazard_in(id: int) -> Dictionary:
+	for h: Dictionary in hazards:
+		if h.on and id in h.rooms: return h
+	return {}
+
+
+func _hazards_at(p: Vector3) -> Array:
+	return hazard_in(room_at(p)).get("nodes", []).filter(func(z: RoomHazard) -> bool: return z.holds(p))
+
+
+func _tick_hazards(dt: float, p: Player) -> void:
+	p.drag = 1.0
+	p.regen = 1.0
+	var dark := false
+	for h: Dictionary in hazards:
+		if not h.on: continue
+		for z: RoomHazard in h.nodes:
+			var near := z.rect.grow(NOTICE).has_point(Vector2(p.global_position.x, p.global_position.z))
+			if near and not h.seen:
+				h.seen = true
+				Game.hud.banner(hazard_name(h).to_upper(), Hazards.EFFECTS[h.effects[0]].color, Hazards.ENDS[h.end], 3.2)
+				Sfx.play("telegraph", -2.0, 0.0, 0.6)
+			z.visible = z.rect.grow(40.0).has_point(Vector2(p.global_position.x, p.global_position.z))
+			if near or z.meter > 0.0: z.tick(dt, p)
+			if p.state == Player.S.DEAD: return
+			dark = dark or (z.kind == "shadow" and z.holds(p.global_position) and not z.in_safe_spot(p.global_position))
+	gloom = move_toward(gloom, 1.0 if dark else 0.0, dt * 2.5)
+
+
 # --- encounters --------------------------------------------------------------------------
 func _physics_process(dt: float) -> void:
 	var p := Game.player
@@ -246,6 +427,8 @@ func _physics_process(dt: float) -> void:
 		if not r.cleared and active_room < 0:
 			var inner := Rect2(Vector2(r.rect.position) * T, Vector2(r.rect.size) * T).grow(-2.2)
 			if inner.has_point(Vector2(p.global_position.x, p.global_position.z)): _begin(r)
+	_tick_hazards(dt, p)
+	if p.state == Player.S.DEAD: return
 	if active_room >= 0: _run_encounter(dt)
 	if _way_down == 1: _open_way_down()
 
@@ -285,6 +468,10 @@ func _plan(r: Dictionary) -> Array:
 			var pool := Foes.ELITE.keys()
 			for i in (2 if level >= 6 else 1): mods.append(pool.pop_at(rng.randi() % pool.size()))
 			out[-1].push_front({"kind": ["warrior", "rogue", "mage"][rng.randi() % 3], "elite": mods})
+	for i in hazards.size():
+		if hazards[i].end != "keeper" or hazards[i].source != r.id or not hazards[i].on: continue
+		var mods: Array[String] = [Foes.ELITE.keys()[rng.randi() % Foes.ELITE.size()]]
+		out[-1].push_front({"kind": ["warrior", "rogue", "mage"][rng.randi() % 3], "elite": mods, "keeper": i})
 	return out
 
 
@@ -358,6 +545,13 @@ func _spawn(spec: Dictionary) -> Foe:
 	mods.assign(spec.get("elite", []))
 	var f := Foe.create(spec.kind, level, mods, spec.get("boss", false))
 	f.position = spec.get("pos", center(r) if f.boss else _spot(r))
+	if spec.has("keeper"):
+		var h: Dictionary = hazards[spec.keeper]
+		var e: Dictionary = Hazards.EFFECTS[h.effects[0]]
+		f.epithet = e.keeper
+		f.died.connect(func(_f: Foe) -> void: end_hazard(h))
+		Game.hud.banner(e.keeper.to_upper(), e.color, "Slay it to end the %s" % e.name)
+		Sfx.play("roar", -4.0, 0.05, 1.3)
 	f.died.connect(_on_died)
 	add_child(f)
 	f.reset_physics_interpolation()
@@ -380,6 +574,8 @@ func summon(p: Vector3, n: int, _lvl: int) -> void:
 
 func _on_died(f: Foe) -> void:
 	var p := f.global_position
+	for z: RoomHazard in _hazards_at(Game.player.global_position):
+		if z.kind == "blood": Game.player.heal(Game.stats.hp * RoomHazard.BLOOD_KILL)
 	var mult := pow(1.17, level - 1)
 	_embers(p, int(f.data.embers * mult * (4.0 if not f.elite.is_empty() else 1.0)))
 	if f.boss:
@@ -414,7 +610,7 @@ func _finish() -> void:
 		floor_cleared.emit()
 		Game.hud.banner("FLOOR %d CLEARED" % level, Color(1.0, 0.8, 0.4), "The way down is open")
 	else:
-		Game.hud.banner("ROOM CLEARED", Color(0.95, 0.85, 0.6))
+		if Time.get_ticks_msec() * 0.001 - _lifted_t > 1.5: Game.hud.banner("ROOM CLEARED", Color(0.95, 0.85, 0.6))
 		if r.type == "elite" or rng.randf() < 0.3: _chest(center(r), false, Loot.MAGIC if r.type == "elite" else 0)
 	Game.save_game()
 

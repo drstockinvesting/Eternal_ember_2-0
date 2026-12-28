@@ -8,6 +8,7 @@ var used := {}
 var _held := {}
 var _decided := {}
 var _stuck := 0.0
+var _airing := false
 var _last := Vector3.ZERO
 
 
@@ -36,6 +37,8 @@ func _physics_process(dt: float) -> void:
 	if d == null: return
 	var goal := Vector3.INF
 	var foe := p.pick_target(Vector3.ZERO, 40.0)
+	var here := d.hazard_in(d.room_at(p.global_position))
+	var refuge := _survive(d, p, here)
 	if foe:
 		if p.hp < Game.stats.hp * 0.4 and p.flasks > 0: press("flask")
 		for f in Game.foes:
@@ -59,6 +62,7 @@ func _physics_process(dt: float) -> void:
 		else: goal = foe.global_position
 	else:
 		goal = _explore(d)
+	if refuge != Vector3.INF: goal = refuge
 	if goal != Vector3.INF:
 		var to := goal - p.global_position
 		to.y = 0
@@ -73,10 +77,36 @@ func _physics_process(dt: float) -> void:
 	_last = p.global_position
 
 
+## Reacts to a room hazard as often as `skill` allows. Returns where to go because of it, or INF.
+func _survive(d: Dungeon, p: Player, h: Dictionary) -> Vector3:
+	if h.is_empty(): return Vector3.INF
+	if p.root_t > 0.0 and randf() < skill * 0.1: press("dodge", 0.1)
+	for z: RoomHazard in h.nodes:
+		if z.danger(p.global_position):
+			var k := "%s%d" % [z.get_instance_id(), int(t * 2.0)]
+			if not _decided.has(k):
+				_decided[k] = true
+				if randf() < skill: press("dodge", 0.1)
+		var flee: bool = (z.kind == "poison" and (z.meter > 0.75 or (_airing and z.meter > 0.1))) or (z.kind == "shadow" and z._t > 0.5
+			and Game.foes.any(func(f: Foe) -> bool: return not f.data.has("ranged")))       # archers and mages never come to the light: go and get them
+		if z.kind == "poison": _airing = flee
+		if flee and not z.spots.is_empty() and not Game.foes.is_empty():       # an empty room is left, not sheltered in
+			var best := z.spots[0]
+			for s in z.spots:
+				if s.distance_to(p.global_position) < best.distance_to(p.global_position): best = s
+			return Vector3(best.x, 0, best.z)
+	if h.end == "braziers":
+		for i in d.interactables:
+			if not i.has("brazier") or not is_same(i.brazier, h): continue
+			if i.pos.distance_to(p.global_position) < i.r - 0.2: press("interact")
+			return i.pos
+	return Vector3.INF
+
+
 func _explore(d: Dungeon) -> Vector3:
 	var p := Game.player.global_position
 	for i in d.interactables:
-		if i.label in ["Open chest", "Kindle shrine"] or i.label.begins_with("Reclaim"):
+		if i.label in ["Open chest", "Kindle shrine", "Throw the switch"] or i.label.begins_with("Reclaim"):
 			if d.room_at(i.pos) == d.current:
 				if i.pos.distance_to(p) < i.r - 0.2:
 					press("interact")
@@ -84,7 +114,14 @@ func _explore(d: Dungeon) -> Vector3:
 				return i.pos
 	for c in d.get_children():
 		if c is LootDrop and d.room_at(c.global_position) == d.current and Game.profile.bag.size() < Game.BAG_SIZE: return c.global_position
-	# BFS over tiles to the nearest uncleared room (exit last)
+	for z in [true, false]:       # around rooms that are still dangerous while there is anything else to do
+		var to := _toward_next(d, p, z)
+		if to != Vector3.INF: return to
+	return Vector3.INF
+
+
+## BFS over tiles to the nearest uncleared room (exit last).
+func _toward_next(d: Dungeon, p: Vector3, wary: bool) -> Vector3:
 	var start := d.tile_at(p)
 	var q: Array[Vector2i] = [start]
 	var prev := {start: start}
@@ -93,6 +130,7 @@ func _explore(d: Dungeon) -> Vector3:
 	while not q.is_empty():
 		var c: Vector2i = q.pop_front()
 		var rid: int = d.tiles[c]
+		if wary and rid >= 0 and rid != d.current and not d.hazard_in(rid).is_empty(): continue
 		if rid >= 0 and not d.rooms[rid].cleared and c == d.rooms[rid].center:
 			if d.rooms[rid].type in ["boss", "guardian"]: fallback = c
 			else:
@@ -104,7 +142,7 @@ func _explore(d: Dungeon) -> Vector3:
 			if d.tiles.has(n) and not prev.has(n):
 				prev[n] = c
 				q.append(n)
-	if goal.x == 9999: goal = fallback
+	if goal.x == 9999 and not wary: goal = fallback
 	if goal.x == 9999: return Vector3.INF
 	while prev[goal] != start and goal != start: goal = prev[goal]
 	return d.pos(goal)

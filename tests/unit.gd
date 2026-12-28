@@ -22,6 +22,7 @@ func _ready() -> void:
 	_moves()
 	_foes()
 	_depths()
+	_hazards()
 	_save()
 	_inventory()
 	print("%d checks, %d failures" % [checks, fails])
@@ -164,6 +165,52 @@ func _depths() -> void:
 	ok(Game.profile.embers >= 0 and Game.level_cost() > 0 and Game.stats.damage < 1e9, "a hero at floor 100 has sane numbers")
 	var back := Game.sanitize(JSON.parse_string(JSON.stringify(Game.profile)))
 	ok(back.embers == Game.profile.embers and back.level == Game.profile.level, "floor 100 save round-trip")
+
+
+## Hazards must be fair wherever they land: warned of, escapable, and ended from somewhere safe to reach.
+func _hazards() -> void:
+	var ends := {}
+	var kinds := {}
+	for s in 1200:
+		var lv := 1 + s % 120
+		var d := DungeonGen.generate(s * 104729 + 3, lv)
+		var list: Array = d.hazards
+		var bad := ""
+		var used := {}
+		var total := 0
+		for h: Dictionary in list:
+			total += h.rooms.size()
+			ends[h.end] = ends.get(h.end, 0) + 1
+			if h.rooms.size() > 1 and (lv < Hazards.LINKED_FROM or h.end == "braziers"): bad = "linked too early, or by braziers"
+			if h.effects.size() > 1 and (lv < Hazards.PAIRS_FROM or Hazards.clash(h.effects[0], h.effects[1])): bad = "bad pair %s" % [h.effects]
+			for k: String in h.effects:
+				kinds[k] = kinds.get(k, 0) + 1
+				if lv < Hazards.EFFECTS[k].from: bad = "%s too early" % k
+			for id: int in h.rooms:
+				if d.rooms[id].type != "combat" or used.has(id): bad = "hazard in a %s room" % d.rooms[id].type
+				used[id] = true
+		if total != Hazards.count(lv): bad = "%d hazard rooms, not %d" % [total, Hazards.count(lv)]
+		# Walk it: without ever entering a dangerous room, every switch and Keeper can be reached in some order.
+		var live := list.filter(func(h: Dictionary) -> bool: return h.end != "braziers")
+		var progress := true
+		while progress and not live.is_empty():
+			progress = false
+			var blocked := {d.exit: true}
+			for h: Dictionary in list:
+				if h.end == "braziers" or h in live:
+					for id: int in h.rooms: blocked[id] = true
+			var safe := Hazards.reach(d, blocked)
+			for h: Dictionary in live.duplicate():
+				if h.source in safe:
+					if used.has(h.source): bad = "source shared or in a hazard room"
+					used[h.source] = true
+					if h.end == "keeper" and d.rooms[h.source].type != "combat": bad = "Keeper without a fight"
+					live.erase(h)
+					progress = true
+		if not live.is_empty(): bad = "a source only reachable through danger"
+		ok(bad == "", "hazards on floor %d seed %d: %s" % [lv, s, bad])
+	ok(kinds.size() == 8 and ends.size() == 3 and ends.values().min() > 250, "every effect and every way out turns up %s %s" % [kinds, ends])
+	ok(Hazards.count(10) == 0 and Hazards.count(11) == 2 and Hazards.count(80) == 6 and Hazards.count(100) == 6, "hazards grow from 2 rooms to 6")
 
 
 func _save() -> void:

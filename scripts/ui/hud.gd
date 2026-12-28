@@ -178,6 +178,7 @@ func _draw() -> void:
 	if Game.main.world is Dungeon: _draw_map(p, Game.main.world)
 	_draw_toasts()
 	if is_instance_valid(boss) and boss.alive: _draw_boss()
+	elif Game.main.world is Dungeon: _draw_hazard(p, Game.main.world)
 	if not _banner.is_empty(): _draw_banner()
 	if not _tip.is_empty(): _draw_tip()
 	if prompt != "": _draw_prompt()
@@ -302,9 +303,22 @@ func _draw_map(p: Player, d: Dungeon) -> void:
 		if r.type in ["boss", "guardian"]: col = Color(0.85, 0.25, 0.18)
 		elif r.type == "treasure": col = Color(0.95, 0.78, 0.3)
 		elif r.type == "shrine": col = Color(0.4, 0.65, 1.0)
+		var danger := d.hazard_in(r.id)
 		draw_set_transform(c + o, yaw, Vector2.ONE)
 		draw_rect(Rect2(-h, h * 2), col if r.id != d.current else col.lightened(0.3), true)
+		if not danger.is_empty() and danger.seen:
+			draw_rect(Rect2(-h, h * 2), Color(Hazards.EFFECTS[danger.effects[0]].color, 0.75), true)
+			draw_rect(Rect2(-h, h * 2), Color(1, 1, 1, 0.55), false, 1.5)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	# What ends a hazard: Keepers show as soon as their hazard has been seen, switches once their room has been found.
+	for g: Dictionary in d.hazards:
+		if not g.on or g.source < 0 or not (g.seen if g.end == "keeper" else d.visited.has(g.source)): continue
+		var o := ((Vector2(d.rooms[g.source].center) - me) * S).rotated(yaw).limit_length(62.0)
+		var gc: Color = Hazards.EFFECTS[g.effects[0]].color
+		var k := 7.0 if g.end == "keeper" else 5.0
+		draw_circle(c + o, k + 2.0, Color(0, 0, 0, 0.8), true, -1.0, true)
+		if g.end == "keeper": draw_colored_polygon(PackedVector2Array([c + o + Vector2(0, -k), c + o + Vector2(k, 0), c + o + Vector2(0, k), c + o + Vector2(-k, 0)]), gc.lightened(0.2))
+		else: draw_circle(c + o, k, gc.lightened(0.2), true, -1.0, true)
 	var f := Vector2.from_angle(PI / 2 - p.face + yaw)
 	draw_colored_polygon(PackedVector2Array([c + f * 8, c + f.rotated(2.5) * 6, c + f.rotated(-2.5) * 6]), Color.WHITE)
 	_txt(Ui.bold, c + Vector2(0, 88), "Floor %d" % d.level, 16, Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER)
@@ -329,6 +343,24 @@ func _draw_boss() -> void:
 	_bar(Rect2(x, y, w, 13), boss.hp / boss.max_hp, Color(0.8, 0.14, 0.1))
 	draw_rect(Rect2(x + w * 0.5 - 1, y, 2, 13), Color(0, 0, 0, 0.7))
 	_bar(Rect2(x, y + 18, w, 4), boss.poise / boss.max_poise() if boss.state != Foe.S.STUN else 0.0, Color(0.95, 0.85, 0.45))
+
+
+## What fills this room, what to do about it, and how to end it.
+func _draw_hazard(p: Player, d: Dungeon) -> void:
+	var h := d.hazard_in(d.room_at(p.global_position))
+	if h.is_empty(): return
+	var y := _m.y + 40.0
+	var e: Dictionary = Hazards.EFFECTS[h.effects[0]]
+	_txt(Ui.bold, Vector2(size.x * 0.5, y), d.hazard_name(h), 22, e.color.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
+	var line: String = "Your feet are held! Dodge or jump" if p.root_t > 0.0 else ". ".join(h.effects.map(func(k: String) -> String: return Hazards.EFFECTS[k].hint))
+	_txt(Ui.body, Vector2(size.x * 0.5, y + 22), line, 17, Ui.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var how: String = Hazards.ENDS[h.end] if h.end != "braziers" else "Light the braziers inside: %d of 3" % h.lit
+	_txt(Ui.body, Vector2(size.x * 0.5, y + 42), how, 16, Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var by := y + 52
+	for z: RoomHazard in h.nodes:
+		if z.meter < 0.0 or not z.holds(p.global_position): continue
+		_bar(Rect2(size.x * 0.5 - 90, by, 180, 7), z.meter, Hazards.EFFECTS[z.kind].color)
+		by += 13
 
 
 func _draw_banner() -> void:

@@ -17,6 +17,7 @@ var radius := 0.55
 var alive := true
 var boss := false
 var elite: Array[String] = []
+var epithet := ""             ## a name of its own, for the Keepers of room hazards
 var state := S.SPAWN
 var st := 0.0
 var phase := 0
@@ -105,6 +106,7 @@ func max_poise() -> float:
 
 
 func title() -> String:
+	if epithet != "": return epithet
 	if elite.is_empty(): return data.name
 	return "%s %s" % [" ".join(elite.map(func(e: String) -> String: return Foes.ELITE[e].name)), data.name]
 
@@ -531,6 +533,19 @@ func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
 		Sfx.play("break")
 		Game.hitstop(0.14)
 	return dmg
+
+
+## Struck by a room hazard for a share of its health.
+func shock(share: float) -> void:
+	if not alive or state == S.SPAWN or boss: return
+	show_bar = 4.0
+	model.flash(Color(0.8, 0.9, 1.0, 0.8))
+	Game.hud.number(global_position + Vector3.UP * 2.0 * model.scale.x, Loot.short(max_hp * share), Hazards.EFFECTS.lightning.color, 0.9)
+	_hurt(max_hp * share)
+	if alive and elite.is_empty() and state in [S.CHASE, S.ATTACK]:
+		_goto(S.STAGGER)
+		_stag = 0.5
+		model.play("Hit_A", 1.2, 0.03)
 
 
 func _stun(t: float) -> void:

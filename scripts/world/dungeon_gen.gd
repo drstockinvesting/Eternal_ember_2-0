@@ -79,7 +79,9 @@ static func generate(seed_v: int, level: int) -> Dictionary:
 			for o in [-1, 0]:
 				var p := Vector2i(t, a.y + o) if horizontal else Vector2i(a.x + o, t)
 				if not tiles.has(p): tiles[p] = -1
-	return {"rooms": rooms, "tiles": tiles, "links": links, "exit": exit, "level": level, "seed": seed_v}
+	var layout := {"rooms": rooms, "tiles": tiles, "links": links, "exit": exit, "level": level, "seed": seed_v}
+	Hazards.plan(layout)
+	return layout
 
 
 static func _bfs(n: int, links: Array) -> Array[int]:

@@ -61,6 +61,9 @@ var _warlord_t := 0.0
 var _undying_used := false
 var _riposte_t := 0.0
 var _gear_key := ""
+var root_t := 0.0               ## feet held fast by a room hazard: dodge or jump to tear free
+var drag := 1.0                 ## set every frame by room hazards: how fast the ground lets the hero move
+var regen := 1.0                ## the same for stamina recovery
 var _step_t := 0.0
 var _was_air := false
 var _lunge := Vector3.ZERO
@@ -243,6 +246,8 @@ func _physics_process(dt: float) -> void:
 	else:
 		velocity = _vel
 	velocity += _separation()
+	velocity *= drag
+	if root_t > 0.0 and state != S.DODGE: velocity = Vector3.ZERO
 	velocity.y = _vy
 	move_and_slide()
 	# A plunge falls half a metre per frame and can end up wedged inside the floor slab.
@@ -268,6 +273,7 @@ func _separation() -> Vector3:
 
 func _tick_timers(dt: float) -> void:
 	_iframes = maxf(0.0, _iframes - dt)
+	root_t = maxf(0.0, root_t - dt)
 	_chain_t = maxf(0.0, _chain_t - dt)
 	_riposte_t = maxf(0.0, _riposte_t - dt)
 	_crit_t = maxf(0.0, _crit_t - dt)
@@ -277,7 +283,7 @@ func _tick_timers(dt: float) -> void:
 		cds[i] = maxf(0.0, cds[i] - dt)
 	_stam_wait -= dt
 	if _stam_wait <= 0.0 and state != S.GUARD:
-		stamina = minf(Game.stats.stamina, stamina + 48.0 * dt)
+		stamina = minf(Game.stats.stamina, stamina + 48.0 * regen * dt)
 	_combo_t -= dt
 	if _combo_t <= 0.0:
 		combo = 0
@@ -617,6 +623,7 @@ func swap_weapon() -> void:
 
 # --- defence -------------------------------------------------------------------
 func _jump() -> void:
+	root_t = 0.0
 	_set_state(S.MOVE)
 	_vy = 11.0
 	_was_air = true
@@ -626,6 +633,7 @@ func _jump() -> void:
 
 
 func _dodge() -> void:
+	root_t = 0.0
 	var w := _wish()
 	_dodge_dir = w.normalized() if w.length() > 0.2 else -Vector3(sin(face), 0, cos(face))
 	stamina = maxf(0.0, stamina - DODGE_COST)
@@ -724,7 +732,8 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 			return "blocked"
 		_damage(dmg * 0.12)
 		return "blocked"
-	dmg *= Game.armor_mult(o.get("level", 1))
+	if o.get("share", false): Game.count("hazard", dmg)       # a share of health passes armour by
+	else: dmg *= Game.armor_mult(o.get("level", 1))
 	_damage(dmg)
 	Sfx.play("hurt", -2.0)
 	Game.fx.hit(global_position + Vector3.UP * 1.1, Color(1.0, 0.15, 0.1), true)
@@ -761,6 +770,19 @@ func _damage(d: float) -> void:
 			return
 		hp = 0.0
 		_die()
+
+
+## Room hazards that wear the hero down: no stagger, no dodging it. Returns the health lost.
+func sap(share: float) -> float:
+	if god or state in [S.DEAD, S.SCRIPTED]: return 0.0
+	Game.count("hazard", Game.stats.hp * share)
+	_damage(Game.stats.hp * share)
+	return Game.stats.hp * share
+
+
+func root(t: float) -> void:
+	if god or state == S.DEAD: return
+	root_t = maxf(root_t, t)
 
 
 func _die() -> void:
@@ -1029,6 +1051,9 @@ func teleport(p: Vector3, yaw: float) -> void:
 	_vel = Vector3.ZERO
 	_vy = 0.0
 	_lunge_t = 0.0
+	root_t = 0.0
+	drag = 1.0
+	regen = 1.0
 	_set_state(S.MOVE)
 	reset_physics_interpolation()
 

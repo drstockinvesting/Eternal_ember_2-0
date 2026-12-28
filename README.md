@@ -17,6 +17,7 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers, 4 sets with 2 and 4-piece bonuses. Chest armor changes your character's body.
 - **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
 - **Floors:** endless, procedurally generated, 4 themes. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
+- **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
 
 ## Controls
 
@@ -45,6 +46,8 @@ godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 6 0.7             # bo
 godot --headless --fixed-fps 60 res://tests/sim.tscn -- 1 70 0.8 70 1       # the same, starting at floor 70 with fitting gear, one try
 godot --headless res://tests/curve.tscn -- 1                                # quick difficulty table for floors 1 to 100: seed
 godot res://tests/play.tscn -- 40                                           # play floor 40 yourself with fitting gear; your save is not touched
+godot res://tests/play.tscn -- 60 water                                     # the same, with rising water in every hazard room
+godot --headless --fixed-fps 60 res://tests/hazards.tscn                    # room hazards: every effect, every way to end one
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
 godot res://tests/menus.tscn -- /tmp/shots                                  # in-game menu checks and pictures (TOUCH=1, UI=1.3)
 ```
@@ -64,7 +67,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 | Path | What |
 |---|---|
-| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `loot.gd` items, `skills.gd` |
+| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies and bosses, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
 | `scripts/actors/` | Player, enemies, shared character model, projectiles |
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
