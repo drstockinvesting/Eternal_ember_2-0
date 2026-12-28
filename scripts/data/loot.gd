@@ -6,7 +6,7 @@ enum { COMMON, MAGIC, RARE, EPIC, LEGENDARY, SET }
 const RARITY: Array[String] = ["Common", "Magic", "Rare", "Epic", "Legendary", "Set"]
 const COLORS: Array[Color] = [Color("c9c4b8"), Color("5b9dff"), Color("ffd84a"), Color("b65cff"), Color("ff7a1f"), Color("3ddc84")]
 const AFFIX_COUNT: Array[int] = [0, 1, 3, 4, 4, 3]
-const RARITY_MULT: Array[float] = [1.0, 1.08, 1.18, 1.3, 1.45, 1.4]
+const RARITY_MULT: Array[float] = [1.0, 1.08, 1.18, 1.3, 1.45, 1.3]      # a set piece is an Epic at heart: its strength is the set
 const WEIGHTS: Array[float] = [52.0, 30.0, 13.0, 2.6, 0.5]       # sets have odds of their own: SET_SHARE
 const SLOTS: Array[String] = ["weapon1", "weapon2", "helm", "chest", "gloves", "boots", "amulet", "ring"]
 const SLOT_NAMES := {"weapon1": "Weapon I", "weapon2": "Weapon II", "helm": "Helm", "chest": "Chest", "gloves": "Gloves",

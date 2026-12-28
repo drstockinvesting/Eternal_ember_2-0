@@ -71,6 +71,7 @@ func _set_drops() -> void:
 		var n := 0
 		for i in 20000: n += int(Loot.roll_rarity(r, c[1], c[2], c[0]) == Loot.SET)
 		ok(absf(n / 20000.0 - 0.06) < 0.006, "6%% of drops are set gear on floor %d, luck %.1f, at least %s (%.1f%%)" % [c[0], c[1], Loot.RARITY[c[2]], n / 200.0])
+	ok(Loot.RARITY_MULT[Loot.SET] <= Loot.RARITY_MULT[Loot.EPIC], "a lone set piece is no stronger than an Epic, or common sets would ease every floor")
 	# Without a set piece on, every set and slot comes up alike
 	var by_set := {}
 	var by_slot := {}
