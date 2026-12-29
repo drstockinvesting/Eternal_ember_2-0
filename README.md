@@ -5,6 +5,19 @@ Android first; the same project exports to iOS, macOS, Windows, Linux and web.
 
 **Status: 0.1, a playable vertical slice.** The systems are complete end to end. Content (floors, bosses, art variety) is what grows next.
 
+## The opening
+
+A new hero starts with the story, about 3 to 6 minutes, played almost entirely by hand:
+
+1. **The village.** A boy hears that a girl has not come back from picking mushrooms on the mountain, and goes to look.
+2. **The mountain path.** Small animals along the way teach the controls.
+3. **The cave.** Wolves have her surrounded. An ember glows in the rock behind them; as it brightens his blows grow from 4 to 46. The great wolf knocks him down, he gets up, and the ember breaks free and ends it.
+4. **The kingdom rises.** Three pictures in under 10 seconds, a tap moves on.
+5. **The prince.** Their son comes home from a hunt to find the fortress overrun, fights up the street, hears what little the last defenders know, and enters the castle.
+
+Nobody can die in it. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
+Words, helpers and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
+
 ## The loop
 
 Rest at the Hearth, descend, fight through sealed rooms, clear the guardians or boss, take the stairs down or bank your Embers at home.
@@ -56,6 +69,9 @@ godot res://tests/play.tscn -- ossuary                                      # th
 godot res://tests/play.tscn -- ossuary ruined                               # the same place on the second visit
 godot res://tests/play.tscn -- king                                         # straight to a boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
 godot res://tests/play.tscn -- king ruined                                  # the same boss on the second visit
+godot res://tests/play.tscn -- story cave                                   # the opening from a chapter on: village mountain cave prince
+godot --headless --fixed-fps 60 res://tests/opening.tscn                    # a bot plays the opening from the title to the Hearth
+godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots prince    # the same with pictures, from a chapter on (TOUCH=1, Q=0, IDLE=1)
 godot --headless --fixed-fps 60 res://tests/bosses.tscn                     # bosses: which floor has whom, every trick, the ending
 godot --headless --fixed-fps 60 res://tests/bosses.tscn -- fight 1 0.8 18 24    # the bot fights only the bosses of floors 18 and 24: seed, skill
 godot res://tests/bosses.tscn -- look /tmp/shots king                       # pictures of a boss and each attack (RUIN=1 second visit)
@@ -106,6 +122,8 @@ godot --headless --path . -s tools/bake_art.gd     # KayKit models + masonry -> 
 python3 tools/make_surfaces.py keep marble glass   # redraw only these surfaces; the drawn ones need no scans
 godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions, and what the bosses carry
 godot --headless --path . -s tools/bake_art.gd -- bosses  # only what the bosses carry, wear and raise from the floor (tools/bake_bosses.gd)
+godot --headless --path . -s tools/bake_art.gd -- story   # only the village, the mountain, the fortress and the animals (tools/bake_story.gd)
+python3 tools/synth_story.py                       # the wolves' voices -> assets/audio
 ```
 
 Inventory pictures are renders in `assets/gear`. After changing gear models or adding an item kind (`Loot.art_id` names them), refresh them; this one needs a window:

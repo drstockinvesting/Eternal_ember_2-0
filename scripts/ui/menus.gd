@@ -200,9 +200,10 @@ func _gateway(title: String, list: Array, extra: Control = null) -> void:
 
 # --- title / pause ---------------------------------------------------------------------------
 func _title() -> void:
-	var fresh: bool = Game.profile.kills == 0
+	var telling := Story.pending(Game.profile)
+	var fresh: bool = Game.profile.kills == 0 and Game.profile.story in ["", Story.CHAPTERS[0], Story.DONE]
 	var list: Array = [["Begin", "", _start] if fresh
-			else ["Continue", "Level %d, Floor %d" % [Game.profile.level, Game.profile.max_floor], _start]]
+			else ["Continue", Story.place(Game.profile) if telling else "Level %d, Floor %d" % [Game.profile.level, Game.profile.max_floor], _start]]
 	if not fresh:
 		list.append(["New game", "", func() -> void:
 			Game.reset_profile()
@@ -225,7 +226,7 @@ func _start() -> void:
 	if _starting: return
 	_starting = true
 	await Game.main._fade_to(1.0, 0.45)
-	Game.main.start_game()
+	Game.main.begin()
 	await Game.main._fade_to(0.0, 0.6)
 	_starting = false
 
@@ -242,6 +243,9 @@ func _confirm_button(text: String, ask: String, fn: Callable) -> Button:
 
 func _pause() -> void:
 	var lv: int = Game.main.level
+	if Game.main.story:
+		_story_pause()
+		return
 	var list: Array = [["Resume", "Level %d, %s" % [Game.profile.level, "Floor %d" % lv if lv > 0 else "The Last Hearth"], func() -> void: Game.main.close_menu()],
 		["Equipment", "", func() -> void: open("character")],
 		["How to fight", "", func() -> void: open("controls")],
@@ -250,6 +254,20 @@ func _pause() -> void:
 	list.append(["Save and exit to title", "", func() -> void:
 		Game.main.close_menu()
 		if Game.main.level > 0: await Game.main.go(0, false)
+		Game.main.title()])
+	_gateway("Paused", list)
+
+
+func _story_pause() -> void:
+	var list: Array = [["Resume", Story.PLACES[Game.main.story.chapter], func() -> void: Game.main.close_menu()]]
+	if not Game.hud.bare: list.append(["Equipment", "", func() -> void: open("character")])
+	list.append(["How to fight", "", func() -> void: open("controls")])
+	list.append(["Settings", "", func() -> void: open("settings")])
+	list.append(["Skip the opening", "", func() -> void:
+		Game.main.close_menu()
+		Game.main.end_story(), "Go straight to the Hearth? Tap again"])
+	list.append(["Save and exit to title", "", func() -> void:
+		Game.main.close_menu()
 		Game.main.title()])
 	_gateway("Paused", list)
 

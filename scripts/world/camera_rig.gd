@@ -5,6 +5,7 @@ extends Node3D
 var cam := Camera3D.new()
 var yaw := 0.0
 var pitch := -0.5
+var rest := -0.5        ## the tilt it comes back to by itself; lower under an open sky, to show more of it
 var lock: Foe
 var dist := 8.2
 var _cur_dist := 8.2
@@ -14,6 +15,10 @@ var _trauma := 0.0
 var _kick := 0.0
 var _idle_look := 0.0
 var cinematic := 0.0    ## slow orbit for title / death
+var _shot: Variant = null        # Transform3D the story holds the camera at, null = behind the hero
+var _shot_at := Transform3D()
+var _shot_k := 0.0
+var _shot_t := 0.8
 
 
 func _ready() -> void:
@@ -36,9 +41,24 @@ func kick(deg: float) -> void:
 func snap(p: Vector3, y: float, lift := 0.0) -> void:
 	yaw = y
 	_lift = lift
-	pitch = -0.5
+	pitch = rest
 	_pivot = p + Vector3.UP * 1.6
 	lock = null
+
+
+## Takes the camera from behind the hero to look from one point at another. t = seconds to get there, 0 = a cut.
+func show_from(from: Vector3, to: Vector3, t := 0.8) -> void:
+	_shot = Transform3D(Basis.looking_at(to - from), from)
+	_shot_t = t
+	if _shot_k <= 0.0 or t <= 0.0: _shot_at = _shot
+	if t <= 0.0: _shot_k = 1.0
+
+
+## And gives it back.
+func follow(t := 0.8) -> void:
+	_shot = null
+	_shot_t = t
+	if t <= 0.0: _shot_k = 0.0
 
 
 func basis_flat() -> Basis:
@@ -96,6 +116,11 @@ func _process(dt: float) -> void:
 	var s := _trauma * _trauma
 	var off := Vector3(sin(t * 61.0), sin(t * 73.0 + 1.7), 0) * s * 0.35
 	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _pivot + b * (Vector3(0, 0, _cur_dist) + off))
+	if _shot != null or _shot_k > 0.0:
+		_shot_k = move_toward(_shot_k, 1.0 if _shot != null else 0.0, real / maxf(_shot_t, 0.01))
+		if _shot != null: _shot_at = _shot_at.interpolate_with(_shot, 1.0 - exp(-real * 4.0 / maxf(_shot_t, 0.01)))
+		var shaken := Transform3D(_shot_at.basis * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _shot_at.origin + _shot_at.basis * off)
+		cam.global_transform = cam.global_transform.interpolate_with(shaken, smoothstep(0.0, 1.0, _shot_k))
 	cam.fov = 62.0 + _kick + (6.0 if p.ember_t > 0.0 else 0.0)
 
 
@@ -110,7 +135,7 @@ func _clearance(tilt: float, d: float) -> float:
 func _assist(p: Player, dt: float) -> void:
 	var mv := Controls.move_vector()
 	yaw = wrapf(yaw - mv.x * dt * 1.15, -PI, PI)
-	pitch = lerpf(pitch, -0.5, 1.0 - exp(-0.8 * dt))
+	pitch = lerpf(pitch, rest, 1.0 - exp(-0.8 * dt))
 	if Game.foes.is_empty():
 		return
 	var sum := Vector3.ZERO

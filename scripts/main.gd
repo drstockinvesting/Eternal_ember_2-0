@@ -12,6 +12,7 @@ var _root3d := Node3D.new()
 var _busy := false
 var _fade := ColorRect.new()
 var in_title := true
+var story: Opening           ## while the opening is being played
 
 
 func _ready() -> void:
@@ -44,6 +45,7 @@ func _ready() -> void:
 
 
 func title() -> void:
+	if story: leave_story()
 	in_title = true
 	player.control = false
 	hud.visible = false
@@ -52,6 +54,50 @@ func title() -> void:
 	camera.pitch = -0.26
 	menus.open("title")
 	_fade_to(0.0, 1.2)
+
+
+## From the title: the opening, if this hero has not seen the end of it yet, else straight to the Hearth.
+func begin() -> void:
+	if Story.pending(Game.profile): tell(Game.profile.story)
+	else: start_game()
+
+
+## Plays the opening from a chapter on (Story.CHAPTERS).
+func tell(chapter := "") -> void:
+	if story: leave_story()
+	in_title = false
+	menus.close()
+	camera.cinematic = 0.0
+	player.control = true
+	hud.visible = true
+	Controls.gameplay = true
+	Sfx.play("ignite", -4.0)
+	story = Opening.new()
+	add_child(story)
+	story.begin(chapter)
+
+
+## Puts away everything the opening changed and brings back the Hearth.
+func leave_story() -> void:
+	story.close()
+	story.queue_free()
+	story = null
+	_load_world(0)
+	player.restore()
+
+
+## The opening is over, or the player has had enough of it: on with the game.
+func end_story() -> void:
+	if _busy or story == null: return
+	_busy = true
+	player.control = false
+	await _fade_to(1.0, 0.6)
+	Game.own().story = Story.DONE
+	leave_story()
+	Game.save_game()
+	_busy = false
+	start_game()
+	_fade_to(0.0, 0.8)
 
 
 func start_game() -> void:
@@ -73,7 +119,8 @@ func _fade_to(a: float, t := 0.35) -> Signal:
 	return tw.finished
 
 
-func _load_world(n: int) -> void:
+## Takes down the world there is and puts up another, still to be built.
+func stage(w: World) -> void:
 	if world:
 		world.queue_free()
 		_root3d.remove_child(world)
@@ -81,18 +128,24 @@ func _load_world(n: int) -> void:
 	Game.foes.clear()
 	fx.clear()
 	hud.bosses.clear()
+	camera.follow(0.0)
+	camera.cam.far = 90.0
+	camera.rest = -0.5
+	world = w
+	_root3d.add_child(w)
+
+
+func _load_world(n: int) -> void:
 	level = n
 	if n == 0:
 		var h := Hub.new()
-		world = h
-		_root3d.add_child(h)
+		stage(h)
 		h.build()
 		player.teleport(h.spawn, PI)
 		camera.snap(h.spawn, 0.0)
 	else:
 		var d := Dungeon.new()
-		world = d
-		_root3d.add_child(d)
+		stage(d)
 		d.build(n, Game.floor_seed(n))
 		d.floor_cleared.connect(_on_floor_cleared)
 		var start := d.center(d.rooms[0])
@@ -260,10 +313,13 @@ func _process(_dt: float) -> void:
 		elif menus.current != "title": close_menu()
 		return
 	if Input.is_action_just_pressed("menu"):
-		if menus.current == "": open_menu("character")
+		if menus.current == "" and not hud.bare: open_menu("character")
 		elif menus.current == "character": close_menu()
 		return
 	if menus.current != "": return
+	if story and story.busy:
+		hud.prompt = ""
+		return
 	var i := world.nearest_interactable(player.global_position) if player.state == Player.S.MOVE else {}
 	hud.prompt = i.get("label", "")
 	if not i.is_empty() and Input.is_action_just_pressed("interact"): i.fn.call()

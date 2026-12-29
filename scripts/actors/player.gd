@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Player combat controller: data-driven combos (Moves), cancels, dodge/parry, skills, style ranking.
 
 signal died
+signal floored               ## deathless, and beaten down to the last breath
 
 enum S { MOVE, ATTACK, DODGE, GUARD, HURT, SKILL, FLASK, DEAD, SCRIPTED }
 const LEECH_MAX := 0.015        ## most of your health one hit can give back through life steal
@@ -35,6 +36,8 @@ var combo := 0
 var control := true
 var walk := Vector3.ZERO      ## scripted stroll while control is off (stairs)
 var god := false             ## tests only
+var calm := false            ## no fighting here: only running, jumping and rolling
+var deathless := false       ## the story needs the hero: beaten down, up again
 
 var _at := 0.0               # animation-time cursor of current move
 var _hit_i := 0
@@ -206,9 +209,10 @@ func _read_input(dt: float) -> void:
 		_buf = ""
 	if not control or state == S.DEAD:
 		return
-	for a in ["light", "dodge", "guard", "jump", "skill1", "skill2", "ember", "flask", "swap"]:
+	for a in ["light", "dodge", "guard", "jump", "skill1", "skill2", "ember", "flask", "swap"] if not calm else ["dodge", "jump"]:
 		if Input.is_action_just_pressed(a):
 			buffer(a)
+	if calm: return
 	# Hold LIGHT: keeps the combo going (thumb-friendly on phones).
 	if Input.is_action_pressed("light"):
 		_light_hold += dt
@@ -397,7 +401,7 @@ func _try_actions(attack: bool, evade: bool) -> bool:
 			elif stamina <= 4.0:
 				_buf = ""
 				Sfx.play("deny", -6.0)
-		if is_on_floor() and (_take("guard") or (state == S.MOVE and control and Input.is_action_pressed("guard") and stamina > 5.0 and _buf == "")):
+		if is_on_floor() and (_take("guard") or (state == S.MOVE and control and not calm and Input.is_action_pressed("guard") and stamina > 5.0 and _buf == "")):
 			_guard()
 			return true
 		if _buf == "jump" and is_on_floor():
@@ -806,7 +810,7 @@ func _resolve_hit(dmg: float, from: Vector3, o: Dictionary) -> String:
 	model.flash(Color(1, 0.2, 0.1, 0.8))
 	if not Game.set_active("dusk", 5): style *= 0.55
 	combo = 0
-	if state == S.DEAD:
+	if state in [S.DEAD, S.SCRIPTED]:
 		return "hit"
 	if ember_t <= 0.0 and not (state == S.SKILL and _skill == "storm") and not _unbowed() and not (share and Game.set_active("grave")):
 		_lunge_t = 0.0
@@ -824,6 +828,11 @@ func _damage(d: float) -> void:
 	hp -= d
 	Game.count("dmg", d)
 	if hp <= 0.0:
+		if deathless:
+			hp = 1.0
+			knock_down(-Vector3(sin(face), 0, cos(face)) * 4.0)
+			floored.emit()
+			return
 		if Game.has_power("undying") and not _undying_used:
 			_undying_used = true
 			hp = Game.stats.hp * 0.35
@@ -866,6 +875,28 @@ func haul(to: Vector3, t: float) -> void:
 func root(t: float) -> void:
 	if god or state == S.DEAD or Game.set_active("grave"): return
 	root_t = maxf(root_t, t)
+
+
+## Thrown to the ground with speed v, there for `lie` seconds, then up again with a share of health back.
+func knock_down(v: Vector3, lie := 1.1, back := 0.45) -> void:
+	_set_state(S.SCRIPTED)
+	_lunge_t = 0.0
+	_heavy_hold = -1.0
+	_buf = ""
+	_vel = v
+	ember_t = 0.0
+	model.anim.speed_scale = 1.0
+	model.play("Death_A", 1.4, 0.05)
+	Sfx.play("land", 0.0, 0.05, 0.7)
+	while state == S.SCRIPTED and st < 0.55 + lie: await get_tree().physics_frame
+	if state != S.SCRIPTED: return
+	model.play("Death_A", -1.1, 0.05)
+	while state == S.SCRIPTED and st < 1.3 + lie: await get_tree().physics_frame
+	if state != S.SCRIPTED: return
+	hp = maxf(hp, Game.stats.hp * back)
+	stamina = Game.stats.stamina
+	_iframes = 1.4
+	_set_state(S.MOVE)
 
 
 func _die() -> void:

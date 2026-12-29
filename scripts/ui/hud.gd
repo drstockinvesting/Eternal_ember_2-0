@@ -5,6 +5,10 @@ extends Control
 const MAX_NUMBERS := 40
 var bosses: Array[Foe] = []
 var prompt := ""
+var goal := ""                 ## what the story asks for next
+var goal_at: Variant = null    ## where: a Vector3, or null
+var bare := false              ## nothing but health and stamina: no skills, flasks, embers or rank
+var _said: Array = []          # {node, t, a, d}: words over somebody's head
 var _nums: Array = []
 var _banner := {}
 var _toasts: Array = []
@@ -48,7 +52,24 @@ func banner(t: String, c: Color, sub := "", dur := 1.7) -> void:
 	_banner = {"t": t, "c": c, "s": sub, "a": 0.0, "d": dur}
 
 
-func tip(t: String) -> void: _tip = {"t": t, "a": 9.0}
+func tip(t: String, dur := 9.0) -> void: _tip = {"t": t, "a": dur}
+
+
+## Words that hang over somebody's head for a moment.
+func say(who: Node3D, t: String, dur := 3.5) -> void:
+	_said = _said.filter(func(s: Dictionary) -> bool: return s.node != who)
+	_said.append({"node": who, "t": t, "a": 0.0, "d": dur})
+
+
+func hush() -> void:
+	_said.clear()
+	_tip = {}
+
+
+## Touch buttons that do nothing just now, and so are not there.
+func _idle_btn(n: String) -> bool:
+	if Game.player.calm and n in ["light", "heavy", "guard", "lock"]: return true
+	return bare and n in ["skill1", "skill2", "ember", "swap", "flask", "menu"]
 func hurt_flash() -> void: _hurt = 1.0
 func slow_tint(t: float) -> void: _slow = t
 
@@ -91,6 +112,7 @@ func _input(e: InputEvent) -> void:
 			else:
 				var bd := 1e9
 				for n: String in _btns:
+					if _idle_btn(n): continue
 					var d: float = e.position.distance_to(_btns[n][0]) - _btns[n][1]
 					if d < 14.0 and d < bd:
 						bd = d
@@ -136,6 +158,9 @@ func _process(dt: float) -> void:
 	if not _tip.is_empty():
 		_tip.a -= real
 		if _tip.a <= 0.0: _tip = {}
+	for i in range(_said.size() - 1, -1, -1):
+		_said[i].a += real
+		if _said[i].a > _said[i].d or not is_instance_valid(_said[i].node): _said.remove_at(i)
 	_hurt = maxf(0.0, _hurt - real * 2.2)
 	_slow = maxf(0.0, _slow - real)
 	_style_pulse = maxf(0.0, _style_pulse - real * 4.0)
@@ -173,17 +198,20 @@ func _draw() -> void:
 		var s: Vector2 = cam.unproject_position(n.p) + Vector2(n.dx * (1.0 + k), -46.0 * (1.0 - pow(1.0 - k, 3.0)))
 		var pop := 1.0 + 0.6 * maxf(0.0, 1.0 - n.a * 9.0)
 		_txt(Ui.bold, s, n.t, int(25 * n.s * pop), Color(n.c, 1.0 - k * k), HORIZONTAL_ALIGNMENT_CENTER)
+	_draw_said(cam)
+	if goal_at != null: _draw_marker(cam, goal_at)
 	_draw_status(p)
-	_draw_style(p)
+	if not bare: _draw_style(p)
 	if Game.main.world is Dungeon: _draw_map(p, Game.main.world)
 	_draw_toasts()
 	if bosses.any(func(b: Variant) -> bool: return is_instance_valid(b) and b.alive): _draw_boss()
 	elif Game.main.world is Dungeon: _draw_hazard(p, Game.main.world)
+	elif goal != "": _draw_goal()
 	if not _banner.is_empty(): _draw_banner()
 	if not _tip.is_empty(): _draw_tip()
 	if prompt != "": _draw_prompt()
 	if Controls.touch: _draw_touch(p)
-	else: _draw_slots(p)
+	elif not bare: _draw_slots(p)
 	if Game.setting("fps"): _txt(Ui.body, Vector2(size.x * 0.5, 20), "%d fps  %d draws" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)], 16, Ui.DIM, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -228,6 +256,7 @@ func _draw_status(p: Player) -> void:
 	_bar(Rect2(x, y, 300, 19), p.hp / st.hp, Color(0.78, 0.12, 0.1), _hp_lag)
 	_txt(Ui.bold, Vector2(x + 8, y + 16), "%s / %s" % [Loot.short(ceili(p.hp)), Loot.short(st.hp)], 16, Color.WHITE)
 	_bar(Rect2(x, y + 26, 240, 9), p.stamina / st.stamina, Color(0.36, 0.72, 0.32) if p.stamina > 20 else Color(0.8, 0.55, 0.2))
+	if bare: return
 	var full := p.gauge >= 100.0 or p.ember_t > 0.0
 	var gc := Color(1.0, 0.45, 0.1).lerp(Color(1.0, 0.85, 0.4), (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)) if full else 0.0)
 	_bar(Rect2(x, y + 42, 240, 9), p.gauge / 100.0, gc)
@@ -346,11 +375,11 @@ func _draw_boss() -> void:
 		if not is_instance_valid(bosses[i]):
 			_bar(Rect2(at, y, each, 13), 0.0, Color(0.8, 0.14, 0.1))
 			continue
-		var b: Boss = bosses[i]
+		var b := bosses[i]
 		if not named: _txt(Ui.title_font, Vector2(size.x * 0.5, y - 9), b.data.name, 23, Color(1, 0.88, 0.7), HORIZONTAL_ALIGNMENT_CENTER)
 		named = true
 		_bar(Rect2(at, y, each, 13), maxf(b.hp, 0.0) / b.max_hp, Color(0.8, 0.14, 0.1))
-		for c: float in b.cuts: draw_rect(Rect2(at + each * c - 1, y, 2, 13), Color(0, 0, 0, 0.7))
+		for c: float in (b as Boss).cuts if b is Boss else []: draw_rect(Rect2(at + each * c - 1, y, 2, 13), Color(0, 0, 0, 0.7))
 		_bar(Rect2(at, y + 18, each, 4), b.poise / b.max_poise() if b.state != Foe.S.STUN and b.alive else 0.0, Color(0.95, 0.85, 0.45))
 
 
@@ -370,6 +399,49 @@ func _draw_hazard(p: Player, d: Dungeon) -> void:
 		if z.meter < 0.0 or not z.holds(p.global_position): continue
 		_bar(Rect2(size.x * 0.5 - 90, by, 180, 7), z.meter, Hazards.EFFECTS[z.kind].color)
 		by += 13
+
+
+func _draw_goal() -> void:
+	var y := _m.y + 40.0
+	var w := Ui.face.get_string_size(goal, 0, -1, 21).x
+	var c := Vector2(size.x * 0.5 - w * 0.5 - 18.0, y - 7.0)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 0), c + Vector2(0, 7), c + Vector2(-7, 0)]), Ui.EMBER)
+	_txt(Ui.face, Vector2(size.x * 0.5, y), goal, 21, Color(1.0, 0.92, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## A small light over the place to go, or at the edge of the screen on the side it lies.
+func _draw_marker(cam: Camera3D, p: Vector3) -> void:
+	var d := p.distance_to(Game.player.global_position)
+	if d < 5.0: return
+	var top := p + Vector3.UP * 3.0
+	var mid := size * 0.5
+	var s := cam.unproject_position(top)
+	var local := cam.global_transform.affine_inverse() * top
+	var box := Rect2(Vector2.ZERO, size).grow_individual(-70, -90, -70, -120)
+	var c := Color(1.0, 0.72, 0.35, clampf((d - 5.0) / 4.0, 0.0, 0.95))
+	if local.z > -0.5 or not box.has_point(s):
+		var way := Vector2(local.x, -local.y if local.z < 0.0 else size.y).normalized()
+		var k := minf((box.size.x * 0.5) / maxf(absf(way.x), 0.001), (box.size.y * 0.5) / maxf(absf(way.y), 0.001))
+		s = mid + way * k
+		draw_colored_polygon(PackedVector2Array([s + way * 17.0, s + way.rotated(2.3) * 11.0, s + way.rotated(-2.3) * 11.0]), c)
+		return
+	s.y += sin(Time.get_ticks_msec() * 0.004) * 4.0
+	draw_colored_polygon(PackedVector2Array([s + Vector2(0, 11), s + Vector2(8, 0), s + Vector2(0, -11), s + Vector2(-8, 0)]), c)
+	_txt(Ui.bold, s + Vector2(0, -17), "%d m" % d, 15, Color(c, c.a * 0.85), HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_said(cam: Camera3D) -> void:
+	for q: Dictionary in _said:
+		var tall: float = 2.55 * (q.node.scale.y if q.node is ActorModel else 1.0)
+		var top: Vector3 = q.node.global_position + Vector3.UP * tall
+		if cam.is_position_behind(top): continue
+		var a: float = clampf(q.a * 5.0, 0, 1) * clampf((q.d - q.a) * 3.0, 0, 1)
+		var ts := Ui.body.get_multiline_string_size(q.t, HORIZONTAL_ALIGNMENT_CENTER, 330.0, 19)
+		var s := cam.unproject_position(top) - Vector2(ts.x * 0.5, ts.y + 14.0)
+		s.x = clampf(s.x, 24.0, size.x - ts.x - 24.0)
+		s.y = clampf(s.y, 70.0, size.y - ts.y - 60.0)
+		draw_style_box(Ui.sb(Color(0.04, 0.03, 0.04, 0.78 * a), Color(Ui.LINE, 0.8 * a), 1, 8), Rect2(s, ts).grow(9))
+		draw_multiline_string(Ui.body, s + Vector2(0, Ui.body.get_ascent(19)), q.t, HORIZONTAL_ALIGNMENT_CENTER, ts.x + 1.0, 19, -1, Color(0.97, 0.92, 0.83, a))
 
 
 func _draw_banner() -> void:
@@ -427,9 +499,11 @@ func _draw_touch(p: Player) -> void:
 		draw_circle(c, 30, Color(1, 1, 1, 0.08), true, -1.0, true)
 	var w := Color(0.95, 0.85, 0.7)
 	for n in ["light", "heavy", "dodge", "guard", "jump", "swap", "lock", "menu", "pause"]:
+		if _idle_btn(n): continue
 		var on: bool = n != "lock" or Game.camera.lock != null
 		_circle_btn(n, on, Ui.EMBER if n == "light" else w)
 		Glyph.draw(self, n, _btns[n][0], _btns[n][1] * 0.52, w if on else Color(w, 0.6))
+	if bare: return
 	_circle_btn("flask", p.flasks > 0, Color(1.0, 0.6, 0.2))
 	var fr: float = _btns.flask[1]
 	Glyph.draw(self, "flask", _btns.flask[0], fr * 0.5, Color(1.0, 0.65, 0.25) if p.flasks > 0 else Color(w, 0.3))

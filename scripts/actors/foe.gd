@@ -92,7 +92,7 @@ func _ready() -> void:
 		model.play("Spawn_Ground_Skeletons" if randf() < 0.0 else "Skeletons_Awaken_Standing" if randf() < 0.5 else "Spawn_Ground", 1.4, 0.0)
 	else:
 		model.play("Taunt_Longer" if boss else "Idle", 1.0, 0.0)
-	Game.fx.burst(global_position + Vector3.UP * 0.4, Color(0.9, 0.4, 0.15), 12, 5.0, 1.5, 0.5)
+	if not self is Beast: Game.fx.burst(global_position + Vector3.UP * 0.4, Color(0.9, 0.4, 0.15), 12, 5.0, 1.5, 0.5)
 	if is_instance_valid(Game.player):
 		_face = _yaw_to(Game.player.global_position)
 		model.rotation.y = _face
@@ -212,7 +212,7 @@ func _physics_process(real_dt: float) -> void:
 			_vel = Vector3.ZERO
 			if is_on_floor() and st > 0.12 and _vy <= 0.0:
 				_goto(S.DOWN)
-				Sfx.play_at("bones", global_position, -8.0)
+				Sfx.play_at(_thud(), global_position, -8.0)
 				Game.fx.burst(global_position, Color(0.45, 0.4, 0.35), 8, 3.5, 1.3, 0.35)
 		S.DOWN:
 			_vel = Vector3.ZERO
@@ -582,6 +582,10 @@ func yank(to: Vector3) -> void:
 	model.play("Hit_B", 0.8, 0.03)
 
 
+## The sound of it hitting the floor.
+func _thud() -> String: return "bones"
+
+
 func _hurt(d: float) -> void:
 	hp -= d
 	if hp <= 0.0: _die()
@@ -595,7 +599,7 @@ func _die() -> void:
 	_vy = maxf(_vy, 3.5)
 	model.anim.speed_scale = 1.0
 	model.play("Death_A" if not boss else "Death_B", 1.2, 0.04)
-	Sfx.play_at("bones", global_position, -2.0)
+	Sfx.play_at(_thud(), global_position, -2.0)
 	Game.fx.burst(global_position + Vector3.UP * model.scale.x, Color(1.0, 0.5, 0.15), 16, 6.0, 1.4, 0.6, Vector3.UP, 90.0, -2.0)
 	if "molten" in elite:
 		_zones.append({"pos": _clamp_pt(global_position), "r": 4.0, "t": 1.0, "dmg": damage_value() * 1.3, "ring": false, "post": true})

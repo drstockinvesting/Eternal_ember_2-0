@@ -1,6 +1,6 @@
 extends SceneTree
 ## Turns the flat-colour KayKit (CC0) models into PBR-ready meshes, and builds the dungeon masonry.
-##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs, "-- looks" or "-- bosses" for only what tools/bake_looks.gd or tools/bake_bosses.gd makes)
+##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs, "-- looks" "-- bosses" or "-- story" for only what tools/bake_looks.gd, bake_bosses.gd or bake_story.gd makes)
 ## Per triangle: palette swatch -> material layer + graded colour. Per vertex: ray-cast ambient occlusion,
 ## box-projected UVs in metres and tangents. Characters lose the oversized toy head.
 
@@ -42,6 +42,11 @@ func _init() -> void:
 		print("baked %d meshes" % log_n)
 		quit()
 		return
+	if "story" in OS.get_cmdline_user_args():
+		load("res://tools/bake_story.gd").new().bake(self)
+		print("baked %d meshes" % log_n)
+		quit()
+		return
 	for f in files("res://assets/characters", ".glb"): character(f)
 	for f in files("res://assets/weapons", ".gltf"): prop("weapons", f, "weapon")
 	for f in files("res://assets/dungeon", ".glb"):
@@ -49,6 +54,7 @@ func _init() -> void:
 	for f in ["chest", "chest_gold"]: chest(f)
 	masonry()
 	looks()
+	load("res://tools/bake_story.gd").new().bake(self)
 	print("baked %d meshes" % log_n)
 	quit()
 

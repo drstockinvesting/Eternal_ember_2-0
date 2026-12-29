@@ -2,6 +2,7 @@ extends Node
 ## Play any floor by hand, with a hero geared as if they had fought their way there. Never touches the real save.
 ## godot res://tests/play.tscn -- <floor or look> [ruined] [fire|poison|lightning|shadow|frost|blood|hands|water] [set] [pieces]
 ## godot res://tests/play.tscn -- <boss> [ruined] ...      straight to that boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
+## godot res://tests/play.tscn -- story [village|mountain|cave|prince]      the opening, from that chapter on
 ## Looks: crypt cinder ossuary vault library abyss roots court heart. "ruined" after one goes to its second visit.
 ## Naming a hazard fills every hazard room of the floor (11 and deeper) with it.
 ## Naming a set (vanguard, storm, cinder, warlord, grave, glass, sky, dusk) dresses the hero in it, all 5 pieces unless told otherwise.
@@ -10,6 +11,15 @@ extends Node
 func _ready() -> void:
 	Game.save_enabled = false
 	var a := OS.get_cmdline_user_args()
+	if "story" in a:
+		var settings: Dictionary = Game.profile.settings
+		Game.profile = Game.new_profile()
+		Game.profile.settings = settings
+		Game.recompute()
+		add_child(load("res://scenes/main.tscn").instantiate())
+		var from: Array = Story.CHAPTERS.filter(func(c: String) -> bool: return c in a)
+		Game.main.tell.call_deferred(from[0] if from else Story.CHAPTERS[0])
+		return
 	var n := 5
 	var to_boss := a.size() > 0 and Bosses.first_floor(a[0]) > 0
 	if to_boss: n = Bosses.first_floor(a[0], "ruined" in a)

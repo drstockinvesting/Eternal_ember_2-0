@@ -1,0 +1,260 @@
+extends Node
+## The story opening, played from the title to the Hearth by a bot with the controls a player has, and checked on the way.
+## godot --headless --fixed-fps 60 res://tests/opening.tscn                      everything
+## godot --headless --fixed-fps 60 res://tests/opening.tscn -- cave              from one chapter on: village mountain cave prince
+## godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots [chapter]   the same, with a picture every few seconds and at every line (TOUCH=1: as on a phone, Q=0: lowest quality)
+## IDLE=1: somebody who hardly ever swings, to see that no fight can be lost or go on for ever
+
+var fails := 0
+var checks := 0
+var shots := ""
+var clock := 0.0                    ## seconds of play
+var watched := 0.0                  ## of those, seconds the player could do nothing but watch
+var longest := 0.0                  ## the longest of those stretches
+var _stretch := 0.0
+var seen := {}                      ## lines heard, goals set, chapters reached
+var _n := 0
+var _shot_t := 0.0
+var _press_t := 0.0
+var _stuck_t := 0.0
+var _side := 0.0
+var _last := Vector3.ZERO
+var _attack_t := 0.0
+var _chapter_t := {}
+var _heavy := {}                    ## chapter -> the most [draw calls, thousands of triangles] in one frame
+
+
+func ok(c: bool, what: String) -> void:
+	checks += 1
+	if not c:
+		fails += 1
+		printerr("FAIL: ", what)
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -10
+	Game.save_path = "user://opening_test.json"
+	Game.profile = Game.new_profile()
+	if OS.has_environment("Q"): Game.profile.settings.quality = int(OS.get_environment("Q"))
+	Game.recompute()
+	add_child(load("res://scenes/main.tscn").instantiate())
+	run.call_deferred()
+
+
+func run() -> void:
+	var a := OS.get_cmdline_user_args()
+	if "shots" in a:
+		shots = a[a.find("shots") + 1]
+		DirAccess.make_dir_recursive_absolute(shots)
+	var from := ""
+	for c in Story.CHAPTERS:
+		if c in a: from = c
+	if from == "":
+		_facts()
+		await _leaving()
+		Game.profile = Game.new_profile()
+		Game.recompute()
+	else: Game.profile.story = from
+	Controls.touch = OS.get_environment("TOUCH") == "1"
+	Game.main.menus.refresh()
+	Game.main.menus._start()
+	await get_tree().create_timer(1.5).timeout
+	ok(Game.main.story != null, "a new hero begins with the story")
+	var limit := 420.0
+	while Game.main.story and clock < limit: await get_tree().process_frame
+	ok(clock < limit, "the opening comes to its end (stopped in %s, goal '%s')" % [Game.main.story.chapter if Game.main.story else "-", Game.hud.goal])
+	set_process(false)
+	Controls.touch_move = Vector2.ZERO
+	await get_tree().create_timer(1.5).timeout
+	if clock < limit: _after(from)
+	print("chapters began at %s; %.0f s of play, %.1f s of it only watched, %.1f s at a stretch" % [_chapter_t, clock, watched, longest])
+	if DisplayServer.get_name() != "headless": print("most draw calls and thousands of triangles in a frame: %s" % _heavy)
+	print("%d checks, %d failures" % [checks, fails])
+	DirAccess.remove_absolute(Game.save_path)
+	get_tree().quit(1 if fails else 0)
+
+
+## What can be told without playing.
+func _facts() -> void:
+	var old := Game.new_profile()
+	old.erase("story")
+	old.kills = 40
+	ok(not Story.pending(Game.sanitize(old)), "a hero from before the story is not sent back to it")
+	old.kills = 0
+	ok(Story.pending(Game.sanitize(old)), "a save nobody has played yet starts with it")
+	var mid := Game.new_profile()
+	mid.story = "cave"
+	ok(Game.sanitize(JSON.parse_string(JSON.stringify(mid))).story == "cave", "the chapter reached is kept in the save")
+	for k: String in Story.BEASTS:
+		var d: Dictionary = Story.BEASTS[k]
+		ok(ResourceLoader.exists("res://assets/baked/%s.scn" % d.model) and d.model in ActorModel.BEASTS, "%s has a body" % k)
+		for raw: Dictionary in d.attacks:
+			var at := Foes.attack(raw)
+			ok(ActorModel.beast_library().has_animation(at.anim), "%s: %s is a move it has" % [k, at.id])
+	for c: String in ["Idle", "Idle_Combat", "Walking_A", "Walking_Backwards", "Running_A", "Hit_A", "Hit_B", "Death_A", "Howl", "Cower"]: ok(ActorModel.beast_library().has_animation(c), "animals can %s" % c)
+	# What the player must be told, and what must stay hidden for now
+	var all := " ".join(Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.RESISTANCE.map(func(l: Array) -> String: return l[1]) + Story.RESCUE.map(func(l: Array) -> String: return l[1])
+		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING]).to_lower()
+	for w: String in ["mushrooms", "are you okay", "just started showing up", "haven't been seen since this whole thing started", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
+	for w: String in ["shatter", "floor", "dead", "queen", "killed"]: ok(not w in all, "nobody says '%s'" % w)
+
+
+## Walking out in the middle, and skipping: the hero's own profile must come through untouched.
+func _leaving() -> void:
+	set_process(false)
+	Game.profile.embers = 123
+	var mine := Game.profile
+	for c: String in Story.CHAPTERS:
+		Game.main.tell(c)
+		await get_tree().create_timer(0.4).timeout
+		ok(Game.main.story.chapter == c, "%s begins" % c)
+		ok((Game.profile == mine) == (c == "prince"), "%s is played as the right person" % c)
+		Game.save_game()
+		var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
+		ok(saved.embers == 123 and saved.story == c and saved.equip.size() == 3, "%s: the save holds the hero, and the chapter" % c)
+		Game.main.open_menu("pause")
+		await get_tree().process_frame
+		ok(get_tree().paused and Game.main.menus.current == "pause", "%s can be paused" % c)
+		Game.main.close_menu()
+		Game.main.title()
+		await get_tree().create_timer(0.2).timeout
+		ok(Game.main.story == null and Game.main.world is Hub and is_same(Game.profile, mine), "%s can be left for the title" % c)
+		_whole("after leaving %s" % c)
+	Game.main.tell("cave")
+	await get_tree().create_timer(0.3).timeout
+	await Game.main.end_story()
+	await get_tree().create_timer(0.3).timeout
+	ok(Game.profile.story == Story.DONE and Game.main.world is Hub and not Game.main.in_title, "skipping leads to the Hearth")
+	_whole("after skipping")
+	Game.main.title()
+	await get_tree().create_timer(0.3).timeout
+	set_process(true)
+
+
+func _whole(when: String) -> void:
+	var p := Game.player
+	ok(not p.deathless and not p.calm and p.visible and p.model.scale == Vector3.ONE and p.model.dye.a == 0.0, "the hero is himself again %s" % when)
+	ok(not Game.hud.bare and Game.hud.goal == "" and Game.hud.goal_at == null and Game.camera.cam.far == 90.0, "the screen and the camera are too %s" % when)
+
+
+func _after(from: String) -> void:
+	ok(Game.profile.story == Story.DONE, "the save knows the opening is over")
+	ok(Game.main.world is Hub and Game.player.control and Game.hud.visible, "the hero stands at the Hearth, ready")
+	ok(Game.stats.damage < 20.0, "with nothing of the boy's strength left")
+	_whole("at the end")
+	var chapters := Story.CHAPTERS.slice(maxi(Story.CHAPTERS.find(from), 0))
+	for c in chapters: ok(seen.has(c), "%s was played" % c)
+	for l: Array in (Story.VILLAGE if "village" in chapters else []) + (Story.RESCUE + Story.AFTER if "cave" in chapters else []) + Story.RESISTANCE: ok(seen.has(l[1]), "heard: %s" % l[1])
+	if "cave" in chapters:
+		ok(seen.get("weak", 99.0) < 8.0 and seen.get("strong", 0.0) > 40.0, "the boy's blows grow from %.0f to %.0f" % [seen.get("weak", 0.0), seen.get("strong", 0.0)])
+		ok(seen.has("down"), "the great wolf puts him on the ground")
+		ok(seen.has("ember"), "the ember breaks free")
+	ok(longest <= 10.0, "nothing is only watched for more than 10 s (%.1f)" % longest)
+	ok(Game.profile.deaths == 0, "nobody dies of it")
+
+
+# --- the bot -----------------------------------------------------------------------------------
+func _process(dt: float) -> void:
+	var st: Opening = Game.main.story
+	if st == null:
+		Controls.touch_move = Vector2.ZERO
+		return
+	clock += dt
+	var p := Game.player
+	if not seen.has(st.chapter):
+		seen[st.chapter] = true
+		_chapter_t[st.chapter] = roundf(clock)
+	var h: Array = _heavy.get_or_add(st.chapter, [0, 0])
+	h[0] = maxi(h[0], int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	h[1] = maxi(h[1], int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0))
+	if Game.hud.goal != "": seen[Game.hud.goal] = true
+	if st.chapter == "cave":
+		seen.weak = minf(seen.get("weak", 99.0), Game.stats.damage) if Game.hud.bare else seen.get("weak", 99.0)
+		seen.strong = maxf(seen.get("strong", 0.0), Game.stats.damage)
+		if p.state == Player.S.SCRIPTED: seen.down = true
+		if is_instance_valid(st.ember): seen.ember = true
+	var talk: Talk = st._talk if is_instance_valid(st._talk) else null
+	if st.busy and talk == null:
+		watched += dt
+		_stretch += dt
+		longest = maxf(longest, _stretch)
+	else: _stretch = 0.0
+	if shots != "":
+		_shot_t -= dt
+		if _shot_t <= 0.0:
+			_shot_t = 0.8 if st.busy or st._hovers else 3.0
+			_picture(st.chapter)
+	_press_t -= dt
+	if talk:
+		Controls.touch_move = Vector2.ZERO
+		if talk.at >= 0 and talk.at < talk.lines.size(): seen[talk.lines[talk.at][1]] = true
+		if _press_t <= 0.0:
+			_press_t = 0.9 if shots != "" else 0.3
+			_press(Vector2(400, 300))
+		return
+	if st.busy or not p.control:
+		Controls.touch_move = Vector2.ZERO
+		return
+	if Game.hud.prompt != "" and _press_t <= 0.0:
+		_press_t = 0.5
+		_press(Game.hud._prompt_rect().get_center())
+		return
+	var foe: Foe = null
+	for f in Game.foes:
+		if f.global_position.distance_to(p.global_position) < 11.0 and (foe == null or f.global_position.distance_to(p.global_position) < foe.global_position.distance_to(p.global_position)): foe = f
+	if foe and not p.calm:
+		var to := foe.global_position - p.global_position
+		_walk(to if to.length() > 2.0 else Vector3.ZERO)
+		_attack_t -= dt
+		if to.length() < 3.4 and _attack_t <= 0.0:
+			_attack_t = 0.24 if OS.get_environment("IDLE") != "1" else 2.5
+			p.buffer("light")
+		return
+	if Game.hud.goal_at != null: _go_to(Game.hud.goal_at, dt)
+	elif st.chapter == "cave": _go_to(Cave.MIDDLE, dt)
+	else: _walk(Vector3.ZERO)
+
+
+func _go_to(to: Vector3, dt: float) -> void:
+	var p := Game.player.global_position
+	var d := to - p
+	d.y = 0.0
+	if d.length() < 1.0:
+		_walk(Vector3.ZERO)
+		return
+	_stuck_t += dt
+	if _stuck_t > 0.5:
+		_side = (1.2 if _side <= 0.0 else -1.2) if p.distance_to(_last) < 0.8 else move_toward(_side, 0.0, 0.6)
+		_last = p
+		_stuck_t = 0.0
+	_walk(d.normalized().rotated(Vector3.UP, _side))
+
+
+## Pushes the stick toward a direction in the world.
+func _walk(d: Vector3) -> void:
+	d.y = 0.0
+	var v := Game.camera.basis_flat().inverse() * d.limit_length(1.0)
+	Controls.touch_move = Vector2(v.x, v.z)
+
+
+## E, or on a touchscreen a tap at this place on the screen.
+func _press(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var e: InputEvent
+		if Controls.touch:
+			e = InputEventScreenTouch.new()
+			e.index = 3
+			e.position = get_viewport().get_final_transform() * Game.hud.get_global_transform_with_canvas() * at
+		else:
+			e = InputEventKey.new()
+			e.physical_keycode = KEY_E
+			e.keycode = KEY_E
+		e.pressed = down
+		if down: Input.parse_input_event(e)
+		else: get_tree().create_timer(0.08).timeout.connect(func() -> void: Input.parse_input_event(e))
+
+
+func _picture(what: String) -> void:
+	_n += 1
+	get_viewport().get_texture().get_image().save_jpg("%s/%03d_%s.jpg" % [shots, _n, what], 0.88)

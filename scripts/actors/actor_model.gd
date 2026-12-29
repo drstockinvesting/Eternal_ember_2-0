@@ -6,7 +6,10 @@ extends Node3D
 const LOOPS: Array[String] = ["Idle", "Idle_Combat", "Idle_B", "Running_A", "Running_B", "Running_C", "Running_Strafe_Left", "Running_Strafe_Right",
 	"Walking_A", "Walking_Backwards", "Walking_D_Skeletons", "Blocking", "Jump_Idle", "2H_Melee_Idle", "2H_Melee_Attack_Spinning", "Spellcasting", "Unarmed_Idle"]
 
+const BEASTS: Array[String] = ["Wolf", "Rat"]        ## four-legged models, with clips of their own (tools/bake_story.gd)
+
 static var _lib: AnimationLibrary
+static var _beast_lib: AnimationLibrary
 static var _eye_mat: StandardMaterial3D
 static var _none_mat: StandardMaterial3D
 static var _flash_mats := {}
@@ -31,6 +34,11 @@ static func library() -> AnimationLibrary:
 	return _lib
 
 
+static func beast_library() -> AnimationLibrary:
+	if _beast_lib == null: _beast_lib = load("res://assets/baked/animations_beast.res")
+	return _beast_lib
+
+
 func setup(model: String, tint := Color.WHITE) -> ActorModel:
 	if _root:
 		_root.free()
@@ -41,7 +49,7 @@ func setup(model: String, tint := Color.WHITE) -> ActorModel:
 	anim = AnimationPlayer.new()
 	_root.add_child(anim)
 	anim.root_node = NodePath("..")
-	anim.add_animation_library("", library())
+	anim.add_animation_library("", beast_library() if model in BEASTS else library())
 	anim.playback_default_blend_time = 0.12
 	hand_r = _hand("handslot.r")
 	hand_l = _hand("handslot.l")
@@ -80,6 +88,37 @@ static func _none() -> Material:
 		_none_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_none_mat.albedo_color = Color(0, 0, 0, 0)
 	return _none_mat
+
+
+static var _haired := {}        ## [model's mesh, colour] -> the same with hair of that colour
+
+## Hair of this colour. On the figures it is a mix of leather and metal, made to be seen under a hat, which a dye would catch in patches.
+func hair(c: Color) -> void:
+	var from := body.mesh as ArrayMesh
+	if from.has_meta("hair"): return
+	var key := [from, c]
+	if not _haired.has(key):
+		var to := ArrayMesh.new()
+		for s in from.get_surface_count():
+			var a := from.surface_get_arrays(s)
+			var col: PackedColorArray = a[Mesh.ARRAY_COLOR]
+			var bones: PackedInt32Array = a[Mesh.ARRAY_BONES]
+			var per := bones.size() / col.size()
+			for i in col.size():
+				if from.surface_get_name(s) != "body" or not int(col[i].a * 16.0) in [5, 6]: continue
+				var b := body.skin.get_bind_bone(bones[i * per])
+				if (body.skin.get_bind_name(bones[i * per]) if b < 0 else skeleton.get_bone_name(b)) != "head": continue
+				var lit := c * lerpf(0.7, 1.5, clampf(col[i].get_luminance() * 5.0, 0.0, 1.0))
+				col[i] = Color(lit.r, lit.g, lit.b, 13.5 / 16.0)       # bark: its long grain passes for strands
+			a[Mesh.ARRAY_COLOR] = col
+			to.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, from.surface_get_format(s) & (Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES))
+			to.surface_set_name(s, from.surface_get_name(s))
+		to.set_meta("hair", true)
+		_haired[key] = to
+	var worn: Array[Material] = []
+	for s in from.get_surface_count(): worn.append(body.get_surface_override_material(s))
+	body.mesh = _haired[key]
+	for s in worn.size(): body.set_surface_override_material(s, worn[s])
 
 
 ## Hangs a baked piece on a bone. It is modelled in place on a standing figure.

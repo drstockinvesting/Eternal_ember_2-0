@@ -30,6 +30,7 @@ var _slow_t := 0.0
 var _stop_t := 0.0
 var save_path := "user://ember_save.json"   ## tests point this at a file of their own
 var save_enabled := true
+var _own := {}                      ## the hero's profile, while the story has lent the player somebody else's
 var metrics := {}                   ## counters for the balance sim
 
 
@@ -47,7 +48,7 @@ func _ready() -> void:
 func new_profile() -> Dictionary:
 	var p := {"v": SAVE_VERSION, "seed": randi(), "level": 1, "embers": 0, "shards": 5, "points": 1, "attrs": {"str": 0, "dex": 0, "vit": 0, "end": 0, "flm": 0},
 		"skills": {"wave": 1, "hook": 1}, "slots": ["wave", "hook"], "equip": {}, "bag": [], "active": "weapon1", "max_floor": 1, "clears": {},
-		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "ended": false, "tutorial": 0, "settings": SETTINGS.duplicate()}
+		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "ended": false, "tutorial": 0, "story": "", "settings": SETTINGS.duplicate()}
 	var r := RandomNumberGenerator.new()
 	r.seed = p.seed
 	for c: Array in [["weapon1", "sword", "sword_1handed", "Worn Longsword"], ["weapon2", "twin", "dagger", "Chipped Daggers"]]:
@@ -66,6 +67,25 @@ func new_profile() -> Dictionary:
 	return p
 
 
+## The profile that is saved, whoever is being played.
+func own() -> Dictionary: return profile if _own.is_empty() else _own
+
+
+## Lets the player be somebody else for a while. Settings stay the player's own.
+func lend(p: Dictionary) -> void:
+	if _own.is_empty(): _own = profile
+	p.settings = _own.settings
+	profile = p
+	recompute()
+
+
+func give_back() -> void:
+	if _own.is_empty(): return
+	profile = _own
+	_own = {}
+	recompute()
+
+
 func has_save() -> bool:
 	return FileAccess.file_exists(save_path)
 
@@ -78,7 +98,7 @@ func save_game() -> void:
 	if f == null:
 		push_warning("Save failed: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify(profile))
+	f.store_string(JSON.stringify(own()))
 	f.close()
 	DirAccess.rename_absolute(save_path + ".tmp", save_path)
 
@@ -98,6 +118,7 @@ func load_game() -> void:
 func sanitize(d: Dictionary) -> Dictionary:
 	var out := new_profile()
 	out.merge(d, true)
+	if not d.has("story"): out.story = Story.DONE if int(out.kills) > 0 or int(out.max_floor) > 1 or int(out.tutorial) > 0 else ""       # saves from before there was one
 	for k in ["v", "seed", "level", "embers", "shards", "points", "max_floor", "kills", "deaths", "best_combo", "best_floor", "tutorial"]:
 		out[k] = int(out[k])
 	for k: String in out.attrs: out.attrs[k] = int(out.attrs[k])
