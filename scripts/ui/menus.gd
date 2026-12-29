@@ -223,7 +223,7 @@ func _title() -> void:
 
 ## The door fades out before the world fades in.
 func _start() -> void:
-	if _starting: return
+	if _starting or Game.main._busy: return
 	_starting = true
 	await Game.main._fade_to(1.0, 0.45)
 	Game.main.begin()
@@ -266,7 +266,7 @@ func _story_pause() -> void:
 	list.append(["Skip the opening", "", func() -> void:
 		Game.main.close_menu()
 		Game.main.end_story(), "Go straight to the Hearth? Tap again"])
-	list.append(["Save and exit to title", "", func() -> void:
+	list.append(["End the replay" if Game.replaying() else "Save and exit to title", "", func() -> void:
 		Game.main.close_menu()
 		Game.main.title()])
 	_gateway("Paused", list)
@@ -316,6 +316,16 @@ func _settings() -> void:
 	_cycle(g, "Vibration", "vibrate", [true, false], ["On", "Off"])
 	_cycle(g, "Interface size", "ui", [0.0, 1.0, 1.15, 1.3], ["Auto", "Small", "Medium", "Large"])
 	_cycle(g, "Show FPS", "fps", [false, true], ["Off", "On"])
+	if Game.main.story == null and not Story.pending(Game.profile):       # seen already, so it can be seen again
+		var again := Button.new()
+		again.text = "Replay the intro" if Game.main.level == 0 else "Replay the intro (at the Hearth)"
+		again.disabled = Game.main.level > 0
+		again.custom_minimum_size = Vector2(250, 50)
+		again.size_flags_horizontal = SIZE_EXPAND_FILL
+		again.pressed.connect(func() -> void:
+			Game.save_game()
+			Game.main.replay())
+		g.add_child(again)
 	v.add_child(Ui.wrap("Graphics shadows and glow update when you enter the next area.", 17))
 
 

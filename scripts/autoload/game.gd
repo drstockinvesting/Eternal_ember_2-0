@@ -31,6 +31,7 @@ var _stop_t := 0.0
 var save_path := "user://ember_save.json"   ## tests point this at a file of their own
 var save_enabled := true
 var _own := {}                      ## the hero's profile, while the story has lent the player somebody else's
+var _kept := {}                     ## the hero's profile, while the opening is played over again by a fresh one
 var metrics := {}                   ## counters for the balance sim
 
 
@@ -86,6 +87,26 @@ func give_back() -> void:
 	recompute()
 
 
+## Puts the hero away and takes a fresh one, for playing the opening again. Until `take_up`, a save still holds the hero.
+func set_aside() -> void:
+	if replaying(): return
+	give_back()
+	_kept = profile
+	profile = new_profile()
+	profile.settings = _kept.settings        # what is changed here stays changed
+	recompute()
+
+
+func take_up() -> void:
+	if not replaying(): return
+	profile = _kept
+	_kept = {}
+	recompute()
+
+
+func replaying() -> bool: return not _kept.is_empty()
+
+
 func has_save() -> bool:
 	return FileAccess.file_exists(save_path)
 
@@ -98,7 +119,7 @@ func save_game() -> void:
 	if f == null:
 		push_warning("Save failed: %s" % error_string(FileAccess.get_open_error()))
 		return
-	f.store_string(JSON.stringify(own()))
+	f.store_string(JSON.stringify(_kept if replaying() else own()))
 	f.close()
 	DirAccess.rename_absolute(save_path + ".tmp", save_path)
 

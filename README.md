@@ -17,6 +17,7 @@ A new hero starts with the story, about 3 to 6 minutes, played almost entirely b
 6. **The prince.** A day's journey later the castle comes into view and the camera climbs the whole height of its tower (the castle is about 145 m high to its tallest spires, the tower about 295 m; both are drawn in `tools/bake_story.gd`). He finds the fortress overrun and fights up the street. The last defenders are digging toward the royal quarters, without the ember's power to help them, and saw the king head up the tower. He enters the castle to find his father, and arrives at the Hearth.
 
 Nobody can die in it. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
+Settings has "Replay the intro" once the opening is over (at the title or the Hearth, not on a floor). A fresh hero plays it while the real one is set aside, so the save is not touched; it ends at the Hearth, or leave it from the pause menu.
 Words, helpers and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
 
 ## The loop
@@ -72,7 +73,7 @@ godot res://tests/play.tscn -- king                                         # st
 godot res://tests/play.tscn -- king ruined                                  # the same boss on the second visit
 godot res://tests/play.tscn -- story cave                                   # the opening from a chapter on: village mountain cave hunt prince
 godot --headless --fixed-fps 60 res://tests/opening.tscn                    # a bot plays the opening from the title to the Hearth
-godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots prince    # the same with pictures, from a chapter on (TOUCH=1, Q=0, IDLE=1)
+godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots prince    # the same with pictures, from a chapter on (TOUCH=1, Q=0, IDLE=1, EMPTY=1, REPLAY=1)
 godot --headless --fixed-fps 60 res://tests/bosses.tscn                     # bosses: which floor has whom, every trick, the ending
 godot --headless --fixed-fps 60 res://tests/bosses.tscn -- fight 1 0.8 18 24    # the bot fights only the bosses of floors 18 and 24: seed, skill
 godot res://tests/bosses.tscn -- look /tmp/shots king                       # pictures of a boss and each attack (RUIN=1 second visit)

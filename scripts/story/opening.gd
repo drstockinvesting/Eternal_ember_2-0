@@ -799,7 +799,7 @@ func _play_prince() -> void:
 	Game.hud.say(Game.player, Story.HOMEWARD[0], 4.0)
 	await _until(func() -> bool: return Game.player.global_position.z < 96.0)
 	Game.hud.say(Game.player, Story.HOMEWARD[1], 4.0)
-	await _until(func() -> bool: return Game.player.global_position.z < 66.0)
+	await _until(func() -> bool: return Game.player.global_position.z < Homeland.GATE.z + 2.0)      # at the marker, not past it
 	_goal("Find someone alive", STAND)
 	await _until(func() -> bool: return Game.player.global_position.z < 46.0)
 	Game.hud.say(Game.player, Story.HEADING, 4.5)

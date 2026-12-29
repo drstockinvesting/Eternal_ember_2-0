@@ -77,11 +77,27 @@ func tell(chapter := "") -> void:
 	story.begin(chapter)
 
 
+## The opening once more, from Settings: at the title or at the Hearth. The hero waits, untouched, until it is over or left.
+func replay() -> void:
+	if _busy or story or level > 0: return
+	_busy = true
+	await _fade_to(1.0, 0.45)
+	if get_tree().paused: close_menu()
+	Game.set_aside()
+	tell(Story.CHAPTERS[0])
+	_busy = false
+	_fade_to(0.0, 0.6)
+
+
 ## Puts away everything the opening changed and brings back the Hearth.
 func leave_story() -> void:
 	story.close()
 	story.queue_free()
 	story = null
+	if Game.replaying():
+		Game.take_up()
+		player._gear_key = ""
+		player.refresh_gear()
 	_load_world(0)
 	player.restore()
 

@@ -3,6 +3,8 @@ extends Node
 ## godot --headless --fixed-fps 60 res://tests/opening.tscn                      everything
 ## godot --headless --fixed-fps 60 res://tests/opening.tscn -- cave              from one chapter on: village mountain cave hunt prince
 ## godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots [chapter]   the same, with a picture every few seconds and at every line (TOUCH=1: as on a phone, Q=0: lowest quality)
+## REPLAY=1: the whole of it as a replay from Settings, by a hero with a played save, which must come through byte for byte
+## EMPTY=1: nobody on the prince's road, so that nothing but the markers leads the way
 ## IDLE=1: somebody who hardly ever swings, to see that no fight can be lost or go on for ever
 
 var fails := 0
@@ -53,21 +55,29 @@ func run() -> void:
 	if from == "":
 		_facts()
 		await _leaving()
+		await _replays()
 		Game.profile = Game.new_profile()
 		Game.recompute()
 	else: Game.profile.story = from
 	Controls.touch = OS.get_environment("TOUCH") == "1"
-	Game.main.menus.refresh()
-	Game.main.menus._start()
+	var before := ""
+	if OS.get_environment("REPLAY") == "1":
+		before = _veteran()
+		_again("title")
+	else:
+		Game.main.menus.refresh()
+		Game.main.menus._start()
 	await get_tree().create_timer(1.5).timeout
 	ok(Game.main.story != null, "a new hero begins with the story")
 	var limit := 420.0
 	while Game.main.story and clock < limit: await get_tree().process_frame
+	if Game.main.story: print("stuck: player %s state %s, foes %s" % [Game.player.global_position, Game.player.state, Game.foes.map(func(f: Foe) -> String: return "%s %s hp %.0f" % [f.name, f.global_position, f.hp])])
 	ok(clock < limit, "the opening comes to its end (stopped in %s, goal '%s')" % [Game.main.story.chapter if Game.main.story else "-", Game.hud.goal])
 	set_process(false)
 	Controls.touch_move = Vector2.ZERO
 	await get_tree().create_timer(1.5).timeout
 	if clock < limit: _after(from)
+	if before != "": _same(before, "after the whole replay")
 	print("chapters began at %s; %.0f s of play, %.1f s of it only watched, %.1f s at a stretch" % [_chapter_t, clock, watched, longest])
 	if DisplayServer.get_name() != "headless": print("most draw calls and thousands of triangles in a frame: %s" % _heavy)
 	print("%d checks, %d failures" % [checks, fails])
@@ -138,6 +148,84 @@ func _leaving() -> void:
 	set_process(true)
 
 
+## A hero well into the game, saved. Returns the save as it lies on the disk.
+func _veteran() -> String:
+	var p := Game.new_profile()
+	p.merge({"kills": 321, "level": 14, "max_floor": 23, "embers": 4567, "shards": 89, "points": 3, "tutorial": 4, "deaths": 0, "best_floor": 22, "story": Story.DONE,
+		"clears": {"5": 2, "10": 1}, "lost": {"floor": 7, "room": 3, "amount": 210}}, true)
+	p.attrs.str = 9
+	p.equip.weapon1.name = "Kept Blade"
+	p.equip.weapon1.model = "sword_2handed"
+	p.equip.chest.model = "Barbarian"
+	p.bag.append(p.equip.weapon2.duplicate(true))
+	Game.profile = p
+	Game.recompute()
+	Game.player._gear_key = ""
+	Game.player.refresh_gear()
+	Game.save_game()
+	return FileAccess.get_file_as_string(Game.save_path)
+
+
+## Presses the button in Settings, opened from the title or from the pause menu.
+func _again(from: String) -> void:
+	if from == "title": Game.main.title()
+	else: Game.main.open_menu("pause")
+	Game.main.menus.open("settings")
+	for b: Button in Game.main.menus._host.find_children("*", "Button", true, false):
+		if b.text == "Replay the intro" and not b.disabled:
+			b.pressed.emit()
+			return
+	ok(false, "Settings offers the replay at the %s" % from)
+
+
+func _same(before: String, when: String) -> void:
+	ok(FileAccess.get_file_as_string(Game.save_path) == before, "the save is the same, byte for byte, %s" % when)
+	Game.save_game()
+	ok(not Game.replaying() and FileAccess.get_file_as_string(Game.save_path) == before, "and so is the hero in play %s" % when)
+	var eq: Dictionary = Game.profile.equip
+	ok(eq.weapon1.name == "Kept Blade" and Game.player._gear_key == str([eq.chest.uid, null, eq.weapon1.uid, eq.weapon1.plus, eq.chest.plus]), "wearing their own gear %s" % when)
+
+
+## The opening again, from Settings, on a played save.
+func _replays() -> void:
+	set_process(false)
+	var before := _veteran()
+	for from: String in ["title", "Hearth"]:
+		if from == "Hearth":
+			Game.main.title()
+			Game.main.start_game()
+		_again(from)
+		await get_tree().create_timer(1.2).timeout
+		ok(Game.main.story != null and Game.main.story.chapter == "village" and not get_tree().paused and not Game.main.in_title, "the replay begins from the %s" % from)
+		for c: String in Story.CHAPTERS:
+			if c != "village": Game.main.story._enter(c)
+			await get_tree().create_timer(0.3).timeout
+			Game.profile.embers += 50
+			if c in ["hunt", "prince"]: ok(Game.profile.level == 1 and Game.profile.equip.weapon1.name != "Kept Blade", "%s is replayed by a prince in ordinary gear" % c)
+			Game.main.open_menu("pause")
+			Game.main.close_menu()
+			ok(FileAccess.get_file_as_string(Game.save_path) == before, "%s: closing the game here would lose nothing" % c)
+		if from == "title": Game.main.title()
+		else: await Game.main.end_story()
+		await get_tree().create_timer(0.3).timeout
+		ok(Game.main.story == null and Game.main.world is Hub, "the replay ends at the %s" % from)
+		_whole("after a replay")
+		_same(before, "after leaving a replay from the %s" % from)
+	# What is set meanwhile stays set; and there is nothing to replay before the end has been seen
+	_again("Hearth")
+	await get_tree().create_timer(1.2).timeout
+	Game.profile.settings.music = 0.35
+	Game.main.title()
+	ok(is_equal_approx(Game.setting("music"), 0.35), "settings changed during a replay are kept")
+	Game.profile.settings.music = Game.SETTINGS.music
+	Game.profile.story = "cave"
+	Game.main.menus.open("settings")
+	ok(not Game.main.menus._host.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return "Replay" in b.text), "no replay is offered in the middle of the opening")
+	Game.main.title()
+	await get_tree().create_timer(0.3).timeout
+	set_process(true)
+
+
 func _whole(when: String) -> void:
 	var p := Game.player
 	ok(not p.deathless and not p.calm and p.visible and p.model.scale == Vector3.ONE and p.model.dye.a == 0.0, "the hero is himself again %s" % when)
@@ -147,7 +235,7 @@ func _whole(when: String) -> void:
 func _after(from: String) -> void:
 	ok(Game.profile.story == Story.DONE, "the save knows the opening is over")
 	ok(Game.main.world is Hub and Game.player.control and Game.hud.visible, "the hero stands at the Hearth, ready")
-	ok(Game.stats.damage < 20.0, "with nothing of the boy's strength left")
+	ok(Game.stats.damage < 20.0 or OS.get_environment("REPLAY") == "1", "with nothing of the boy's strength left")
 	_whole("at the end")
 	var chapters := Story.CHAPTERS.slice(maxi(Story.CHAPTERS.find(from), 0))
 	for c in chapters: ok(seen.has(c), "%s was played" % c)
@@ -167,6 +255,7 @@ func _process(dt: float) -> void:
 		Controls.touch_move = Vector2.ZERO
 		return
 	clock += dt
+	if st.chapter == "prince" and OS.get_environment("EMPTY") == "1": st._groups.clear()
 	var p := Game.player
 	if not seen.has(st.chapter):
 		seen[st.chapter] = true
