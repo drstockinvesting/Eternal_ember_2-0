@@ -5,8 +5,8 @@ extends RefCounted
 
 const DONE := "done"
 ## Chapters in order. The save remembers the one being played.
-const CHAPTERS: Array[String] = ["village", "mountain", "cave", "prince"]
-const PLACES := {"village": "The village", "mountain": "The mountain path", "cave": "The cave", "prince": "The road home"}
+const CHAPTERS: Array[String] = ["village", "mountain", "cave", "hunt", "prince"]
+const PLACES := {"village": "The village", "mountain": "The mountain path", "cave": "The cave", "hunt": "The hunting camp", "prince": "The road home"}
 
 ## Lines are [who, what]. "" = no name shown.
 const BOY := "The boy"
@@ -42,17 +42,22 @@ const AFTER: Array[Array] = [
 ## Three pictures, a few seconds each.
 const RISE: Array[String] = ["The ember followed them home.", "Around its light, the village became a small kingdom.", "The kingdom became a mighty fortress, and its tallest tower held the ember."]
 
-const HOMEWARD: Array[String] = ["Three weeks of hunting, and nobody on the walls to wave me in.", "Smoke... That's coming from inside."]
+const HUNT := "Three weeks out. I should start for home tomorrow."
+const BLAST := "That was home..."
+const HOMEWARD: Array[String] = ["Nobody on the walls. Nobody at the gate.", "Smoke... That's coming from inside."]
 const HEADING := "They aren't even looking at me. They're all going to the castle."
 const RESISTANCE: Array[Array] = [
 	[CAPTAIN, "Hold! Hold, it's the prince! My prince, you're alive!"],
-	[PRINCE, "What happened here?"],
+	[PRINCE, "I saw the explosion. What happened here?"],
 	[CAPTAIN, "We don't know. They just started showing up. In the streets, in the cellars, everywhere at once."],
 	["A hunter", "Most of them walk straight past us. Whatever they want, it's in the castle."],
 	[PRINCE, "My mother and father. Where are they?"],
-	[CAPTAIN, "They haven't been seen since this whole thing started."],
-	[PRINCE, "Then I'm going in."],
-	[CAPTAIN, "We'll keep the street open as long as we can. Go!"]]
+	[CAPTAIN, "We're trying to clear the path to the royal quarters now. It's all come down. Big, heavy stones, right across the way."],
+	["A hunter", "With the ember's power we'd have been through already. We don't have it anymore."],
+	[CAPTAIN, "But we saw the king. He was heading up the tower."],
+	[PRINCE, "Then I'm going after my father. Get to my mother."],
+	[CAPTAIN, "We won't stop digging till we reach her. Go!"]]
+const DIGGING := "Go on, my prince! We'll get through to her."
 
 ## Animals. Same fields as Foes.MOBS; "shy" ones never attack.
 const BEASTS := {

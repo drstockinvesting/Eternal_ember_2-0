@@ -2,7 +2,7 @@ extends Node
 ## Play any floor by hand, with a hero geared as if they had fought their way there. Never touches the real save.
 ## godot res://tests/play.tscn -- <floor or look> [ruined] [fire|poison|lightning|shadow|frost|blood|hands|water] [set] [pieces]
 ## godot res://tests/play.tscn -- <boss> [ruined] ...      straight to that boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
-## godot res://tests/play.tscn -- story [village|mountain|cave|prince]      the opening, from that chapter on
+## godot res://tests/play.tscn -- story [village|mountain|cave|hunt|prince]      the opening, from that chapter on
 ## Looks: crypt cinder ossuary vault library abyss roots court heart. "ruined" after one goes to its second visit.
 ## Naming a hazard fills every hazard room of the floor (11 and deeper) with it.
 ## Naming a set (vanguard, storm, cinder, warlord, grave, glass, sky, dusk) dresses the hero in it, all 5 pieces unless told otherwise.

@@ -13,7 +13,8 @@ A new hero starts with the story, about 3 to 6 minutes, played almost entirely b
 2. **The mountain path.** Small animals along the way teach the controls.
 3. **The cave.** Wolves have her surrounded. An ember glows in the rock behind them; as it brightens his blows grow from 4 to 46. The great wolf knocks him down, he gets up, and the ember breaks free and ends it.
 4. **The kingdom rises.** Three pictures in under 10 seconds, a tap moves on.
-5. **The prince.** Their son comes home from a hunt to find the fortress overrun, fights up the street, hears what little the last defenders know, and enters the castle.
+5. **The hunt.** Their son, weeks away from home, sees an explosion at the top of the tower from across the valley. Nothing shows who caused it.
+6. **The prince.** A day's journey later he finds the fortress overrun and fights up the street. The last defenders are digging toward the royal quarters, without the ember's power to help them, and saw the king head up the tower. He enters the castle to find his father, and arrives at the Hearth.
 
 Nobody can die in it. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
 Words, helpers and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
@@ -69,7 +70,7 @@ godot res://tests/play.tscn -- ossuary                                      # th
 godot res://tests/play.tscn -- ossuary ruined                               # the same place on the second visit
 godot res://tests/play.tscn -- king                                         # straight to a boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
 godot res://tests/play.tscn -- king ruined                                  # the same boss on the second visit
-godot res://tests/play.tscn -- story cave                                   # the opening from a chapter on: village mountain cave prince
+godot res://tests/play.tscn -- story cave                                   # the opening from a chapter on: village mountain cave hunt prince
 godot --headless --fixed-fps 60 res://tests/opening.tscn                    # a bot plays the opening from the title to the Hearth
 godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots prince    # the same with pictures, from a chapter on (TOUCH=1, Q=0, IDLE=1)
 godot --headless --fixed-fps 60 res://tests/bosses.tscn                     # bosses: which floor has whom, every trick, the ending

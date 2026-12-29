@@ -18,10 +18,43 @@ func bake(baker: SceneTree) -> void:
 	nature()
 	village()
 	fortress()
+	camp()
 	worn_and_held()
 	beast("Wolf", {"fur": Color(0.41, 0.39, 0.37), "belly": Color(0.58, 0.54, 0.48), "leg": 0.72, "girth": 1.12, "snout": 0.8, "ear": 0.17, "tail": 0.115, "tail_len": 1.05, "mane": 44})
 	beast("Rat", {"fur": Color(0.4, 0.35, 0.3), "belly": Color(0.57, 0.51, 0.44), "leg": 0.36, "girth": 1.3, "snout": 0.72, "ear": 0.1, "tail": 0.026, "tail_len": 1.5, "mane": 0})
 	clips()
+
+
+# --- the hunting camp -----------------------------------------------------------------------------
+func camp() -> void:
+	make("tent", func(s: Bake.Soup) -> void:               # open toward +Z, 3 m deep
+		var hide := Color(0.44, 0.35, 0.25)
+		for k: float in [-1.0, 1.0]:
+			slab(s, k)
+			for z: float in [-1.5, 1.5]: tube(s, [Vector3(k * 1.35, 0, z), Vector3(-k * 0.16, 2.2, z)], [0.05, 0.04], 6, Bake.WOOD, DARKWOOD * 1.3, 1)
+		tube(s, [Vector3(0, 2.0, -1.75), Vector3(0, 2.0, 1.75)], [0.05, 0.05], 6, Bake.WOOD, DARKWOOD * 1.2, 1)
+		box(s, Vector3(1.5, 0.1, 2.5), at(Vector3(0, 0.06, 0.1)), Bake.CLOTH, Color(0.36, 0.15, 0.11))
+		tube(s, [Vector3(-0.6, 0.2, -1.0), Vector3(0.6, 0.2, -1.0)], [0.15, 0.15], 8, Bake.CLOTH, hide * 1.2, 1), 0.8)
+	make("camp", func(s: Bake.Soup) -> void:               # a ring of stones, the wood in it, and two logs to sit on
+		for i in 10:
+			var a := i * TAU / 10.0
+			_stone(s, Vector3(sin(a) * 0.78, 0.08, cos(a) * 0.78), Vector3(0.2, 0.16, 0.2) * rng.randf_range(0.85, 1.2), 7, 5)
+		for i in 5:
+			var a := i * TAU / 5.0
+			tube(s, [Vector3(sin(a) * 0.55, 0.06, cos(a) * 0.55), Vector3(-sin(a) * 0.08, 0.5, -cos(a) * 0.08)], [0.07, 0.05], 6, Bake.WOOD, DARKWOOD * 0.6, 1)
+		for e: Array in [[Vector3(2.3, 0.2, 0.7), 1.3], [Vector3(-1.9, 0.2, -1.5), 0.6]]:
+			var d := Vector3(sin(e[1]), 0, cos(e[1])) * 0.95
+			tube(s, [e[0] - d, e[0] + d], [0.24, 0.21], 9, Bake.BARK, Color(0.34, 0.27, 0.2), 1), 0.7)
+
+
+## One side of the tent: hide stretched from the ridge to the ground.
+func slab(s: Bake.Soup, k: float) -> void:
+	hull(s, 10, 4, func(u: float, v: float) -> Vector3:
+		var w := sin(u * PI * 2.0)
+		var z := absf(1.0 - 2.0 * u) * 3.2 - 1.6
+		var skin := 0.05 if u < 0.5 else 0.0
+		return Vector3(k * lerpf(1.45, 0.0, v) + k * skin - k * 0.12 * sin(v * PI), lerpf(0.02, 2.06, v) + skin * 0.6, z + 0.03 * w), Bake.LEATHER,
+		func(_u: float, v: float) -> Color: return Color(0.47, 0.38, 0.27) * lerpf(0.75, 1.15, v))
 
 
 # --- outdoors ------------------------------------------------------------------------------------

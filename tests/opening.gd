@@ -1,7 +1,7 @@
 extends Node
 ## The story opening, played from the title to the Hearth by a bot with the controls a player has, and checked on the way.
 ## godot --headless --fixed-fps 60 res://tests/opening.tscn                      everything
-## godot --headless --fixed-fps 60 res://tests/opening.tscn -- cave              from one chapter on: village mountain cave prince
+## godot --headless --fixed-fps 60 res://tests/opening.tscn -- cave              from one chapter on: village mountain cave hunt prince
 ## godot --fixed-fps 60 res://tests/opening.tscn -- shots /tmp/shots [chapter]   the same, with a picture every few seconds and at every line (TOUCH=1: as on a phone, Q=0: lowest quality)
 ## IDLE=1: somebody who hardly ever swings, to see that no fight can be lost or go on for ever
 
@@ -95,9 +95,9 @@ func _facts() -> void:
 	for c: String in ["Idle", "Idle_Combat", "Walking_A", "Walking_Backwards", "Running_A", "Hit_A", "Hit_B", "Death_A", "Howl", "Cower"]: ok(ActorModel.beast_library().has_animation(c), "animals can %s" % c)
 	# What the player must be told, and what must stay hidden for now
 	var all := " ".join(Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.RESISTANCE.map(func(l: Array) -> String: return l[1]) + Story.RESCUE.map(func(l: Array) -> String: return l[1])
-		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING]).to_lower()
-	for w: String in ["mushrooms", "are you okay", "just started showing up", "haven't been seen since this whole thing started", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
-	for w: String in ["shatter", "floor", "dead", "queen", "killed"]: ok(not w in all, "nobody says '%s'" % w)
+		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING, Story.HUNT, Story.BLAST, Story.DIGGING]).to_lower()
+	for w: String in ["mushrooms", "are you okay", "just started showing up", "explosion", "we're trying to clear the path to the royal quarters now", "heading up the tower", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
+	for w: String in ["shatter", "floor", "dead", "died", "her body", "killed", "haven't been seen"]: ok(not w in all, "nobody says '%s'" % w)
 
 
 ## Walking out in the middle, and skipping: the hero's own profile must come through untouched.
@@ -109,7 +109,7 @@ func _leaving() -> void:
 		Game.main.tell(c)
 		await get_tree().create_timer(0.4).timeout
 		ok(Game.main.story.chapter == c, "%s begins" % c)
-		ok((Game.profile == mine) == (c == "prince"), "%s is played as the right person" % c)
+		ok((Game.profile == mine) == (c in ["hunt", "prince"]), "%s is played as the right person" % c)
 		Game.save_game()
 		var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Game.save_path))
 		ok(saved.embers == 123 and saved.story == c and saved.equip.size() == 3, "%s: the save holds the hero, and the chapter" % c)

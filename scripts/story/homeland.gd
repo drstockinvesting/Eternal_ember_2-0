@@ -6,6 +6,7 @@ extends Outdoors
 const TOWN := Rect2(-60, -66, 120, 136)       ## what the walls of the fortress enclose
 const GATE := Vector3(0, 0, 70)
 const DOOR := Vector3(0, 0, -58)              ## the castle's doorway
+const RUBBLE := Vector3(-15, 0, -51)          ## what blocks the way to the royal quarters, once it has come down
 const TOWER := Vector3(6, 0, -92)
 const PATH_WEST := Vector3(-84, 0, -8)        ## where the mountain path begins
 ## The path to the mountain, and the road.
@@ -175,8 +176,27 @@ func _house_at(x: float, z: float, yaw: float, n: int, to: String) -> void:
 	keep_clear(x, z, 6.0)
 
 
+## The way to the royal quarters, under what fell from above.
+func _rubble(to: String) -> void:
+	for e: Array in [["boulder_a", 0, -1.6, 2.6], ["boulder_b", -3.0, -1.0, 2.2], ["boulder_b", 2.9, -1.2, 2.3], ["boulder_a", -1.4, 0.9, 1.5], ["boulder_b", 1.6, 0.8, 1.35], ["boulder_a", 4.6, 0.3, 1.1], ["boulder_a", -4.8, 0.4, 1.2], ["boulder_b", 0.2, 2.1, 0.7], ["boulder_a", -2.9, 2.2, 0.6]]:
+		put(e[0], RUBBLE.x + e[1], RUBBLE.z + e[2], e[1] * 2.3 + e[2], e[3], Vector3.ZERO, to, 0.1)
+	for e: Array in [[-1.6, 2.6, -1.6, 0.5, 0.9], [1.7, 2.9, -1.2, -0.7, -0.7], [0.2, 1.5, 0.8, 1.5, 0.35]]:      # beams
+		var beam := MeshInstance3D.new()
+		var m := BoxMesh.new()
+		m.size = Vector3(0.32, 4.6, 0.32)
+		beam.mesh = m
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.13, 0.085, 0.055)
+		wood.roughness = 1.0
+		beam.material_override = wood
+		beam.transform = Transform3D(Basis.from_euler(Vector3(e[3], 0.0, e[4])), RUBBLE + Vector3(e[0], e[1], e[2]))
+		group(to).add_child(beam)
+	box(Vector3(12, 5, 4.4), Transform3D(Basis.IDENTITY, RUBBLE + Vector3(0, 2.5, -0.8)), body)
+
+
 ## Fires and smoke. The cloud about the tower's crown keeps its secret.
 func _overrun(to: String) -> void:
+	_rubble(to)
 	for e: Array in [[-11.6, 49.0, 7.6, 1.8, false], [24.0, 6.0, 7.0, 2.2, true], [-19.0, -24.0, 7.2, 2.2, false], [36.0, -22.0, 7.5, 2.4, false], [-31.0, 40.0, 7.4, 2.4, false]]:
 		var p := Vector3(e[0], e[2], e[1])
 		blaze(p, e[3], e[4], to)

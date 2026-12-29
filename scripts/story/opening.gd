@@ -27,6 +27,7 @@ var _nests: Array = []           # small animals still to come: [place, tip]
 var _groups: Array = []          # foes still to come: [z the hero must pass, [places]]
 var _march: Array[Dictionary] = []
 var _downs := 0
+var _diggers: Array[ActorModel] = []
 
 
 func begin(ch: String) -> void:
@@ -68,9 +69,10 @@ func _enter(ch: String) -> void:
 	_groups.clear()
 	_march.clear()
 	_wolves.clear()
+	_diggers.clear()
 	_fight_t = -1.0
 	_quiet()
-	if ch == "prince": _be_the_hero()
+	if ch in ["hunt", "prince"]: _be_the_hero()
 	else: _be_the_boy()
 	call("_build_" + ch)
 	Game.player.restore()
@@ -620,11 +622,11 @@ func _rise() -> void:
 	_showing = false
 	_caption.queue_free()
 	Game.player.visible = true
-	_enter("prince")
+	_enter("hunt")
 	await _frames(3)
 	main._fade_to(0.0, 1.0)
 	_release()
-	_play_prince()
+	_play_hunt()
 
 
 ## Shows a picture that has been set up behind the fade, then closes it again.
@@ -668,7 +670,49 @@ func _input(e: InputEvent) -> void:
 	if _showing and e.is_pressed() and not e.is_echo() and not e.is_action("pause") and (e is InputEventKey or e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventJoypadButton): _tapped = true
 
 
-# --- 4. the prince ---------------------------------------------------------------------------------------
+# --- 4. the hunt ----------------------------------------------------------------------------------------
+func _build_hunt() -> void:
+	var w := Camp.new()
+	main.stage(w)
+	w.build()
+	_place(w.spawn, Camp.FIRE)
+
+
+func _play_hunt() -> void:
+	var w: Camp = main.world
+	Game.hud.banner("THE PRINCE", Color(1.0, 0.82, 0.55), "Their son, three weeks into a hunt", 4.0)
+	_goal("Go back to camp", Camp.FIRE)
+	await _wait(4.1)
+	if _flat(Camp.FIRE) > 8.0: Game.hud.say(Game.player, Story.HUNT, 4.0)
+	await _near(Camp.FIRE, 6.0)
+	await _until(func() -> bool: return Game.player.is_on_floor() and Game.player.state == Player.S.MOVE)
+	# Only watched: five seconds of it. The light comes first, the sound long after.
+	_hold()
+	_quiet()
+	Game.hud.visible = false
+	var p := Game.player
+	p.face = atan2(Camp.CROWN.x - p.global_position.x, Camp.CROWN.z - p.global_position.z)
+	var to := (Camp.CROWN - p.global_position).normalized()
+	var side := to.cross(Vector3.UP).normalized()
+	Game.camera.show_from(p.global_position - Vector3(to.x, 0, to.z).normalized() * 4.6 + side * 1.5 + Vector3.UP * 2.1, Camp.CROWN + Vector3.DOWN * 12.0, 0.9)
+	await _wait(1.3)
+	w.blast()
+	Sfx.music("")
+	await _wait(1.5)
+	Sfx.play("explode", 2.0, 0.0, 0.5)
+	Sfx.play("roar", -14.0, 0.0, 0.4)
+	Game.camera.shake(0.8)
+	Game.vibrate(120)
+	await _wait(1.7)
+	Game.camera.follow(0.8)
+	await _release()
+	Game.hud.say(p, Story.BLAST, 3.5)
+	_goal("Get home", w.at(Camp.ROAD.x, Camp.ROAD.z))
+	await _near(Camp.ROAD, 7.0)
+	_go("prince")
+
+
+# --- 5. the prince ---------------------------------------------------------------------------------------
 const STAND := Vector3(0, 0, 9.5)             ## where the resistance holds the street
 
 func _build_prince() -> void:
@@ -733,8 +777,10 @@ func _mob(p: Vector3) -> Foe:
 
 func _play_prince() -> void:
 	var w: Homeland = main.world
-	Game.hud.banner("THE PRINCE", Color(1.0, 0.82, 0.55), "Their son, home from weeks of hunting", 4.0)
+	Game.hud.banner("THE ROAD HOME", Color(1.0, 0.82, 0.55), "A day's journey, without rest", 4.0)
 	_goal("Go home", Homeland.GATE)
+	for x: float in [-2.6, 1.9]: _diggers.append(_person("townsman" if x < 0.0 else "farmer", Homeland.RUBBLE + Vector3(x, 0, 3.4), Homeland.RUBBLE + Vector3(x * 0.6, 0, 0)))
+	_diggers[0].equip("")
 	var captain := _person("captain", STAND + Vector3(-1.2, 0, 0.4), STAND + Vector3(0, 0, 20), "Idle_Combat")
 	var hunter := _person("hunter", STAND + Vector3(1.7, 0, -0.5), STAND + Vector3(0, 0, 20), "Idle_Combat")
 	_person("townsman", STAND + Vector3(3.6, 0, -1.6), STAND + Vector3(0, 0, 20), "2H_Melee_Idle")
@@ -761,9 +807,14 @@ func _play_prince() -> void:
 	hunter.loop("Idle_Combat")
 	var door := Homeland.DOOR + Vector3(0, 0, 4.4)
 	_goal("Enter the castle", door)
+	var called := [false]
 	var inside := [false]
 	w.add_interactable(door, "Enter the castle", func() -> void: inside[0] = true, 4.0)
-	await _until(func() -> bool: return inside[0])
+	await _until(func() -> bool:
+		if not called[0] and _flat(Homeland.RUBBLE) < 21.0 and Game.foes.is_empty():
+			called[0] = true
+			Game.hud.say(_diggers[1], Story.DIGGING, 5.0)
+		return inside[0])
 	_hold()
 	_quiet()
 	main._stroll(Homeland.DOOR + Vector3(0, 0, -1.5), 3.0)
@@ -776,6 +827,8 @@ func _tick_prince(dt: float) -> void:
 		if Game.player.global_position.z < _groups[i][0] and (i == 0 or _groups[i][0] > -19.0 or not busy):
 			for p: Vector3 in _groups[i][1]: _mob(p)
 			_groups.remove_at(i)
+	for i in _diggers.size():              # they pull at the stones, each in their own time
+		if not _diggers[i].anim.current_animation in ["Interact", "PickUp"]: _diggers[i].play(["Interact", "PickUp"][(i + randi()) % 2], 0.9)
 	_step_march(dt)
 	Sfx.music("music_battle" if Game.foes.any(func(f: Foe) -> bool: return _flat(f.global_position) < 26.0) else "")
 
