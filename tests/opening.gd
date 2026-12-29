@@ -93,6 +93,12 @@ func _facts() -> void:
 			var at := Foes.attack(raw)
 			ok(ActorModel.beast_library().has_animation(at.anim), "%s: %s is a move it has" % [k, at.id])
 	for c: String in ["Idle", "Idle_Combat", "Walking_A", "Walking_Backwards", "Running_A", "Hit_A", "Hit_B", "Death_A", "Howl", "Cower"]: ok(ActorModel.beast_library().has_animation(c), "animals can %s" % c)
+	# The castle dwarfs the town, and its tower the castle
+	var tower := Art.mesh("great_tower").get_aabb().size
+	var keep := Art.mesh("keep").get_aabb().size
+	var house := Art.mesh("house_a").get_aabb().size
+	ok(keep.y > house.y * 10.0 and keep.x > house.x * 12.0, "the castle is %.0f m high and %.0f wide" % [keep.y, keep.x])
+	ok(tower.y > keep.y * 2.0 and tower.x > house.x * 8.0, "its tower is %.0f m high and %.0f across" % [tower.y, tower.x])
 	# What the player must be told, and what must stay hidden for now
 	var all := " ".join(Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.RESISTANCE.map(func(l: Array) -> String: return l[1]) + Story.RESCUE.map(func(l: Array) -> String: return l[1])
 		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING, Story.HUNT, Story.BLAST, Story.DIGGING]).to_lower()

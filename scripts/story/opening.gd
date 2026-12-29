@@ -613,11 +613,11 @@ func _rise() -> void:
 	await _picture(1, 2.4)
 	# The fortress, and up its tower
 	w.show_age(2)
-	stone.position = Homeland.TOWER + Vector3(0, 55.5, 0)
-	stone.scale = Vector3.ONE * 9.0
-	(stone.get_child(1) as OmniLight3D).omni_range = 26.0
-	Game.camera.show_from(Vector3(-9, 4.0, 16), Vector3(0, 9, -58), 0.0)
-	Game.camera.show_from(Vector3(-11, 9.0, 10), Vector3(3, 32, -80), 2.6)
+	stone.position = Homeland.CROWN
+	stone.scale = Vector3.ONE * 34.0
+	(stone.get_child(1) as OmniLight3D).omni_range = 90.0
+	Game.camera.show_from(Vector3(0, 2.4, 60), Vector3(0, 24, -58), 0.0)
+	Game.camera.show_from(Vector3(0, 3.0, 58), Vector3(0, 240, -142), 2.8)     # from the street up the whole height of it
 	await _picture(2, 3.0)
 	_showing = false
 	_caption.queue_free()
@@ -694,7 +694,7 @@ func _play_hunt() -> void:
 	p.face = atan2(Camp.CROWN.x - p.global_position.x, Camp.CROWN.z - p.global_position.z)
 	var to := (Camp.CROWN - p.global_position).normalized()
 	var side := to.cross(Vector3.UP).normalized()
-	Game.camera.show_from(p.global_position - Vector3(to.x, 0, to.z).normalized() * 4.6 + side * 1.5 + Vector3.UP * 2.1, Camp.CROWN + Vector3.DOWN * 12.0, 0.9)
+	Game.camera.show_from(p.global_position - Vector3(to.x, 0, to.z).normalized() * 4.6 + side * 1.5 + Vector3.UP * 2.1, Camp.CROWN + Vector3.DOWN * 52.0, 0.9)
 	await _wait(1.3)
 	w.blast()
 	Sfx.music("")
@@ -777,9 +777,20 @@ func _mob(p: Vector3) -> Foe:
 
 func _play_prince() -> void:
 	var w: Homeland = main.world
+	# Only watched, four seconds: home comes into view, and the camera climbs the tower to the smoke at its top
+	for i in 3: await get_tree().physics_frame
+	_hold()
+	Game.hud.visible = false
+	var eye := Game.player.global_position + Vector3(-1.9, 1.5, 6.4)
+	Game.camera.show_from(eye, Vector3(0, 22, -58), 0.0)
+	await _wait(1.3)
+	Game.camera.show_from(eye + Vector3(0, 0.2, -0.4), Vector3(0, 232, -142), 2.2)
+	await _wait(2.6)
+	Game.camera.follow(1.1)
+	await _release()
 	Game.hud.banner("THE ROAD HOME", Color(1.0, 0.82, 0.55), "A day's journey, without rest", 4.0)
 	_goal("Go home", Homeland.GATE)
-	for x: float in [-2.6, 1.9]: _diggers.append(_person("townsman" if x < 0.0 else "farmer", Homeland.RUBBLE + Vector3(x, 0, 3.4), Homeland.RUBBLE + Vector3(x * 0.6, 0, 0)))
+	for x: float in [-2.6, 1.9]: _diggers.append(_person("townsman" if x < 0.0 else "farmer", Homeland.RUBBLE + Vector3(x, 0, 5.0), Homeland.RUBBLE + Vector3(x * 0.6, 0, 0)))
 	_diggers[0].equip("")
 	var captain := _person("captain", STAND + Vector3(-1.2, 0, 0.4), STAND + Vector3(0, 0, 20), "Idle_Combat")
 	var hunter := _person("hunter", STAND + Vector3(1.7, 0, -0.5), STAND + Vector3(0, 0, 20), "Idle_Combat")
@@ -811,7 +822,7 @@ func _play_prince() -> void:
 	var inside := [false]
 	w.add_interactable(door, "Enter the castle", func() -> void: inside[0] = true, 4.0)
 	await _until(func() -> bool:
-		if not called[0] and _flat(Homeland.RUBBLE) < 21.0 and Game.foes.is_empty():
+		if not called[0] and _flat(Homeland.RUBBLE) < 36.0 and Game.foes.is_empty():
 			called[0] = true
 			Game.hud.say(_diggers[1], Story.DIGGING, 5.0)
 		return inside[0])

@@ -267,43 +267,136 @@ func fortress() -> void:
 			for i in range(at0, s.v.size()): s.v[i] += Vector3(k * 5.9, 0, 0.7)
 		for i in 7: box(s, Vector3(0.14, 1.5, 0.14), at(Vector3(-2.1 + i * 0.7, 5.5, 0.9)), Bake.METAL, IRON)      # raised portcullis
 		box(s, Vector3(5.0, 0.16, 0.18), at(Vector3(0, 5.1, 0.9)), Bake.METAL, IRON), 1.8)
-	make("keep", func(s: Bake.Soup) -> void:                                                # the castle's face, doorway at the origin, front is +Z
-		_arch(s, 3.6, 3.4, 15.0, 12.0, 5.0)
-		for k: float in [-1.0, 1.0]:
-			_wall_block(s, Vector3(11.0, 12.0, 9.0), Vector3(k * 11.4, 0, -2.5))
-			var n := s.v.size()
-			_tower(s, 3.2, 17.0, 12, SLATE)
-			for i in range(n, s.v.size()): s.v[i] += Vector3(k * 17.5, 0, 1.0)
-			n = s.v.size()
-			_tower(s, 1.7, 18.5, 10, SLATE)
-			for i in range(n, s.v.size()): s.v[i] += Vector3(k * 5.6, 0, 1.4)
-			for j in 3:
-				s.glow = 0.7
-				box(s, Vector3(0.7, 2.0, 0.12), at(Vector3(k * (8.6 + j * 2.6), 7.6, 2.02)), Bake.BONE, Color(0.85, 0.5, 0.22))
-				s.glow = 0.0
-				box(s, Vector3(1.1, 0.2, 0.3), at(Vector3(k * (8.6 + j * 2.6), 8.7, 2.04)), Bake.ASHLAR, STONE * 0.8)
-				box(s, Vector3(1.1, 0.2, 0.36), at(Vector3(k * (8.6 + j * 2.6), 6.5, 2.04)), Bake.ASHLAR, STONE * 0.8)
-			for z: float in [2.55]: drape(s, 1.5, 11.0, 5.2, z, Color(0.42, 0.1, 0.07), 0.08, Color(0.7, 0.5, 0.2))
-			for i in range(s.v.size() - 16 * 5 * 2 * 2 * 3, s.v.size()): s.v[i].x += k * 3.1, 1.8)
+	make("keep", _castle, 6.0)
 	make("keep_door", func(s: Bake.Soup) -> void:                                           # one leaf, hinge at the origin, 1.8 m along +X
 		for i in 6: box(s, Vector3(0.29, 4.7 - 0.1 * (5 - i) * (1.0 if i < 5 else 0.0), 0.16), at(Vector3(0.15 + i * 0.3, 2.3, 0)), Bake.WOOD, DARKWOOD * rng.randf_range(1.1, 1.4))
 		for y: float in [0.7, 2.3, 3.7]: box(s, Vector3(1.75, 0.16, 0.22), at(Vector3(0.88, y, 0)), Bake.METAL, IRON)
 		ring(s, at(Vector3(1.55, 1.6, 0.16)), 0.16, 0.03, Bake.METAL, IRON, 0.0, TAU, 12), 0.6)
-	make("great_tower", func(s: Bake.Soup) -> void:                                         # 62 m, made to be seen from anywhere
-		var shaft := [[-1.0, 6.4], [3.0, 6.2], [4.0, 5.4], [16.0, 5.0], [16.8, 5.5], [18.0, 5.5], [18.6, 4.5], [34.0, 4.1], [34.8, 4.6], [36.0, 4.6], [36.6, 3.6], [49.0, 3.3], [51.0, 4.7], [52.6, 4.8], [52.7, 0.0]]
-		lathe(s, shaft, 16, Bake.ASHLAR, STONE)
-		for i in 8:
-			var a := i * TAU / 8.0
-			var o := Vector3(sin(a), 0, cos(a))
-			box(s, Vector3(0.9, 17.0, 1.6), at(o * 5.5 + Vector3.UP * 8.0, Vector3(0, a, 0)), Bake.ASHLAR, STONE)
-			gem(s, o * 5.6 + Vector3.UP * 16.4, Vector3.UP, 0.7, 3.4, Bake.WOOD, SLATE, 4)
-			tube(s, [o * 4.1 + Vector3.UP * 52.5, o * 4.1 + Vector3.UP * 57.0, o * 1.4 + Vector3.UP * 62.0], [0.32, 0.26, 0.1], 6, Bake.ASHLAR, STONE, 3)       # ribs of an open crown
-			for y: float in [10.0, 25.0, 42.0]:
-				if (i + int(y)) % 2: continue
-				s.glow = 0.8
-				box(s, Vector3(0.6, 2.2, 0.3), at(o * (5.2 if y < 16.0 else 4.35 if y < 34.0 else 3.45) + Vector3.UP * y, Vector3(0, a, 0)), Bake.BONE, Color(0.85, 0.5, 0.22))
-				s.glow = 0.0
-		ring(s, at(Vector3(0, 57.0, 0), Vector3(PI / 2, 0, 0)), 4.1, 0.22, Bake.ASHLAR, STONE, 0.0, TAU, 24), 2.0)
+	make("great_tower", _great_tower, 7.0)
+
+
+## The castle: the whole north side of the town, three tiers and some 120 m high, so that the houses before it look like toys.
+## The doorway (9.4 m wide) is at the origin, front is +Z.
+func _castle(s: Bake.Soup) -> void:
+	var n := s.v.size()
+	_arch(s, 9.4, 8.5, 26.0, 46.0, 8.0)
+	_shift(s, n, Vector3(0, 0, -1.0))
+	for k: float in [-1.0, 1.0]:
+		_mass(s, Vector3(43.0, 34.0, 20.0), Vector3(k * 34.0, 0, -9.0))
+		_spire(s, 5.0, 60.0, 14, Vector3(k * 15.5, 0, 1.5))              # beside the door
+		_spire(s, 9.5, 50.0, 18, Vector3(k * 55.0, 0, -4.0))             # the corners
+		_spire(s, 6.5, 58.0, 14, Vector3(k * 40.0, 28.0, -24.0))
+		_spire(s, 4.2, 66.0, 12, Vector3(k * 17.0, 30.0, -20.0))
+		_spire(s, 5.2, 60.0, 14, Vector3(k * 24.0, 62.0, -40.0))
+		for i in 5:                                                       # buttresses, and tall windows between them
+			var x := k * (22.0 + i * 6.6)
+			if i < 4 and i != 1: _window(s, Vector3(x + k * 3.3, 23.0, 1.1), Vector2(1.7, 7.0))
+			if i == 1 or i == 2: continue
+			box(s, Vector3(1.8, 27.0, 3.0), at(Vector3(x, 13.5, 1.6)), Bake.ASHLAR, STONE)
+			box(s, Vector3(2.4, 1.4, 3.8), at(Vector3(x, 27.2, 1.6)), Bake.ASHLAR, STONE * 0.8)
+		# A side arch: the way to the royal quarters is on the left
+		box(s, Vector3(7.0, 8.0, 0.5), at(Vector3(k * 31.9, 4.0, 0.95)), Bake.WOOD, Color(0.03, 0.028, 0.03))
+		for i in 9:
+			var a := (i + 0.5) * PI / 9.0
+			box(s, Vector3(1.0, 1.35, 1.2), at(Vector3(k * 31.9 - cos(a) * 3.9, 8.0 + sin(a) * 3.9, 1.3), Vector3(0, 0, PI / 2 - a)), Bake.ASHLAR, STONE * 1.15)
+			box(s, Vector3(6.6 * sin(a), 0.5, 0.45), at(Vector3(k * 31.9, 8.0 + i * 0.4, 0.95)), Bake.WOOD, Color(0.03, 0.028, 0.03))
+		for y: float in [24.0, 34.0]: _window(s, Vector3(k * 7.0, y, 3.1), Vector2(1.6, 5.5))
+		for i in 6: _window(s, Vector3(k * (5.0 + i * 5.6), 51.0, -19.9), Vector2(1.7, 8.0))
+		for i in 3: _window(s, Vector3(k * (4.0 + i * 6.0), 82.0, -34.9), Vector2(1.8, 10.0))
+		n = s.v.size()
+		drape(s, 5.0, 43.0, 21.0, 0.0, Color(0.42, 0.1, 0.07), 0.3, Color(0.7, 0.5, 0.2))
+		_shift(s, n, Vector3(k * 10.4, 0, 3.3))
+	_window(s, Vector3(0, 27.0, 3.1), Vector2(4.2, 13.0))
+	_mass(s, Vector3(82.0, 32.0, 26.0), Vector3(0, 32.0, -33.0))
+	_mass(s, Vector3(48.0, 34.0, 24.0), Vector3(0, 62.0, -47.0))
+	n = s.v.size()
+	_roof(s, Vector3(46.0, 0, 24.0), 96.0, 17.0, SLATE, Bake.WOOD, 5)
+	_shift(s, n, Vector3(0, 0, -47.0))
+
+
+## 290 m high and 80 across at the foot. Made to be looked up at.
+func _great_tower(s: Bake.Soup) -> void:
+	var prof := [[-1.0, 40.0], [6.0, 39.0], [8.0, 36.0], [84.0, 32.0], [89.0, 36.5], [97.0, 36.5], [99.0, 29.0], [148.0, 25.5], [153.0, 29.5], [160.0, 29.5], [162.0, 23.0], [203.0, 20.5], [207.0, 24.0], [213.0, 24.0], [215.0, 18.5], [240.0, 17.5], [248.0, 24.0], [255.0, 24.6], [255.2, 0.0]]
+	var fine := []                           # enough rings for the shade to have something to lie on
+	for i in prof.size() - 1:
+		var m := maxi(1, int((prof[i + 1][0] - prof[i][0]) / 9.0))
+		for k in m: fine.append([lerpf(prof[i][0], prof[i + 1][0], float(k) / m), lerpf(prof[i][1], prof[i + 1][1], float(k) / m)])
+	fine.append(prof[-1])
+	lathe(s, fine, 28, Bake.ASHLAR, STONE)
+	var wide := func(y: float) -> float:
+		for i in prof.size() - 1:
+			if y <= prof[i + 1][0]: return lerpf(prof[i][1], prof[i + 1][1], (y - prof[i][0]) / (prof[i + 1][0] - prof[i][0]))
+		return 0.0
+	for i in 8:
+		var a := i * TAU / 8.0
+		var o := Vector3(sin(a), 0, cos(a))
+		for e: Array in [[8.0, 74.0, 4.8], [99.0, 46.0, 3.8], [162.0, 38.0, 3.0]]:      # ribs that climb each stage
+			var lean := atan2(wide.call(e[0]) - wide.call(e[0] + e[1]), e[1])
+			box(s, Vector3(e[2], e[1], e[2] * 1.3), at(o * wide.call(e[0] + e[1] * 0.5) + Vector3.UP * (e[0] + e[1] * 0.5), Vector3(-lean, a, 0)), Bake.ASHLAR, STONE * 0.94)
+			gem(s, o * (wide.call(e[0] + e[1]) + 0.6) + Vector3.UP * (e[0] + e[1]), Vector3.UP, e[2] * 0.8, e[2] * 3.0, Bake.WOOD, SLATE, 4)
+		var b2 := a + PI / 8.0
+		var w := Vector3(sin(b2), 0, cos(b2))
+		for y: float in [24.0, 44.0, 64.0, 108.0, 122.0, 136.0, 171.0, 183.0, 195.0, 222.0, 233.0]:
+			s.glow = 0.9
+			box(s, Vector3(2.2, 6.0, 0.9), at(w * (wide.call(y) * 0.985) + Vector3.UP * y, Vector3(0, b2, 0)), Bake.BONE, Color(0.85, 0.5, 0.22))
+			s.glow = 0.0
+			box(s, Vector3(3.6, 0.8, 1.9), at(w * wide.call(y) + Vector3.UP * (y - 3.4), Vector3(0, b2, 0)), Bake.ASHLAR, STONE * 0.8)
+			box(s, Vector3(3.6, 0.8, 1.9), at(w * wide.call(y) + Vector3.UP * (y + 3.4), Vector3(0, b2, 0)), Bake.ASHLAR, STONE * 0.8)
+		if i % 2 == 0:                       # turrets that hang on its shoulders
+			_spire(s, 5.0, 40.0, 12, w * 34.0 + Vector3.UP * 88.0)
+			_spire(s, 4.0, 34.0, 10, w * 27.4 + Vector3.UP * 152.0)
+		tube(s, [o * 21.6 + Vector3.UP * 254.0, o * 22.0 + Vector3.UP * 272.0, o * 5.0 + Vector3.UP * 296.0], [1.9, 1.5, 0.5], 6, Bake.ASHLAR, STONE, 4)      # the open crown
+	for e: Array in [[97.0, 36.0, 40], [160.0, 29.0, 32], [213.0, 23.5, 26], [255.0, 24.0, 26]]:
+		for i in int(e[2]):
+			var a: float = (i + 0.5) * TAU / e[2]
+			box(s, Vector3(2.9, 2.8, 1.2), at(Vector3(sin(a) * e[1], e[0] + 1.2, cos(a) * e[1]), Vector3(0, a, 0)), Bake.ASHLAR, STONE)
+	ring(s, at(Vector3(0, 272.0, 0), Vector3(PI / 2, 0, 0)), 21.8, 1.2, Bake.ASHLAR, STONE, 0.0, TAU, 28)
+
+
+func _shift(s: Bake.Soup, from: int, by: Vector3) -> void:
+	for i in range(from, s.v.size()): s.v[i] += by
+
+
+## A lit window with its sill and lintel, on a wall that faces +Z.
+func _window(s: Bake.Soup, p: Vector3, size: Vector2) -> void:
+	s.glow = 0.8
+	box(s, Vector3(size.x, size.y, 0.2), at(p), Bake.BONE, Color(0.85, 0.5, 0.22))
+	s.glow = 0.0
+	box(s, Vector3(0.22, size.y, 0.4), at(p), Bake.ASHLAR, STONE * 0.7)
+	for y: float in [-0.5, 0.5]: box(s, Vector3(size.x * 1.45, 0.6, 0.9), at(p + Vector3.UP * y * (size.y + 0.6)), Bake.ASHLAR, STONE * 0.8)
+
+
+## A great block of masonry with courses and battlements in keeping with its size. Stands on `foot`, front +Z.
+func _mass(s: Bake.Soup, size: Vector3, foot: Vector3) -> void:
+	for k: float in [1.0, -1.0]:
+		b.patch(s, int(size.x / 4.5), int(size.y / 4.5), func(u: float, v: float) -> Vector3:
+			return foot + Vector3((u - 0.5) * size.x * k, v * size.y, size.z * 0.5 * k), Bake.ASHLAR)
+		b.patch(s, 4, int(size.y / 4.5), func(u: float, v: float) -> Vector3:
+			return foot + Vector3(size.x * 0.5 * k, v * size.y, (0.5 - u) * size.z * k), Bake.ASHLAR)
+	box(s, Vector3(size.x, 0.2, size.z), at(foot + Vector3.UP * (size.y - 0.1)), Bake.FLAG, STONE)
+	for e: Array in [[0.5, 1.6, 1.4], [size.y * 0.5, 0.8, 0.9], [size.y - 2.2, 1.6, 1.6]]:
+		box(s, Vector3(size.x + e[2], e[1], size.z + e[2]), at(foot + Vector3.UP * e[0]), Bake.ASHLAR, STONE * 0.84)
+	var n := int(size.x / 3.4)
+	for i in n: box(s, Vector3(1.9, 2.2, 1.0), at(foot + Vector3((i + 0.5) * size.x / n - size.x * 0.5, size.y + 1.0, size.z * 0.5 + 0.1)), Bake.ASHLAR, STONE)
+
+
+## A tall round tower with lit slits and a steep roof. h = to its battlements.
+func _spire(s: Bake.Soup, r: float, h: float, sides: int, foot: Vector3) -> void:
+	var n := s.v.size()
+	var prof := [[-0.5, r * 1.12], [2.0, r * 1.08], [2.6, r]]
+	for i in 5: prof.append([lerpf(2.6, h * 0.86, (i + 1) / 5.0), r * lerpf(1.0, 0.95, (i + 1) / 5.0)])
+	prof.append_array([[h * 0.86 + r * 0.5, r * 1.16], [h, r * 1.18], [h + 0.05, 0.0]])
+	lathe(s, prof, sides, Bake.ASHLAR, STONE)
+	for i in sides:
+		var a := (i + 0.5) * TAU / sides
+		box(s, Vector3(r * 0.26, r * 0.32, r * 0.16), at(Vector3(sin(a) * r * 1.1, h + r * 0.14, cos(a) * r * 1.1), Vector3(0, a, 0)), Bake.ASHLAR, STONE)
+	lathe(s, [[h + 0.2, 0.0], [h + 0.2, r * 1.0], [h + r * 1.2, r * 0.66], [h + r * 2.6, r * 0.3], [h + r * 4.2, 0.0]], sides, Bake.WOOD, SLATE)
+	for i in 3:
+		for a: float in [-0.5, 0.5]:
+			s.glow = 0.8
+			box(s, Vector3(r * 0.16, r * 0.62, 0.3), at(Vector3(sin(a) * r, h * (0.36 + 0.17 * i), cos(a) * r) * Vector3(0.99, 1, 0.99), Vector3(0, a, 0)), Bake.BONE, Color(0.85, 0.5, 0.22))
+			s.glow = 0.0
+	_shift(s, n, foot)
 
 
 func _rampart(s: Bake.Soup, w: float, h: float, thick := 2.2) -> void:

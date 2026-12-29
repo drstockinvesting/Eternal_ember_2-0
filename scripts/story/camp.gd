@@ -5,8 +5,8 @@ extends Outdoors
 
 const FIRE := Vector3(0, 0, 0)
 const HOME := Vector3(-14, -24, -290)               ## the fortress, seen but never reached
-const FAR_SIZE := 0.8
-const CROWN := HOME + Vector3(6, 55, -26) * FAR_SIZE  ## the top of its great tower
+const FAR_SIZE := 0.42
+const CROWN := HOME + Vector3(0, 312, -84) * FAR_SIZE  ## the top of its great tower
 const WAY: Array[Vector2] = [Vector2(4, 58), Vector2(-3, 38), Vector2(1, 16), Vector2(6, 4), Vector2(18, -12), Vector2(34, -26), Vector2(58, -40)]
 const ROAD := Vector3(32, 0, -24.5)                 ## far enough along it to leave
 
@@ -83,16 +83,16 @@ func build() -> void:
 func _home() -> void:
 	var there := func(id: String, x: float, z: float, yaw := 0.0) -> void:
 		put(id, HOME.x + x * FAR_SIZE, HOME.z + z * FAR_SIZE, yaw, FAR_SIZE)
-	there.call("great_tower", 6, -26)
-	there.call("keep", 0, 6)
-	there.call("gatehouse", 0, 74)
+	there.call("great_tower", 0, -84)
+	there.call("keep", 0, 0)
+	there.call("gatehouse", 0, 128)
 	for k: float in [-1.0, 1.0]:
-		for i in 6: there.call("rampart", k * (12.4 + i * 8.0), 74)
-		for z: float in [74, 28, -16]: there.call("wall_tower", k * 60.0, z)
-		for i in 11: there.call("rampart", k * 60.0, -14.0 + i * 8.0, k * PI / 2)
-	for h: Array in [[-24, 40], [22, 44], [-40, 52], [38, 56], [-14, 56], [14, 58], [44, 34], [-46, 30], [30, 30], [-30, 26]]: there.call("house_a" if int(h[0]) % 4 else "house_b", h[0], h[1], h[0] * 0.3)
-	_ember.append(_shine(CROWN, 9.0, Color(1.0, 0.84, 0.6, 1.0)))
-	_ember.append(_shine(CROWN, 34.0, Color(1.0, 0.45, 0.13, 0.5)))
+		for i in 6: there.call("rampart", k * (12.4 + i * 8.0), 128)
+		for z: float in [128, 82, 38]: there.call("wall_tower", k * 60.0, z)
+		for i in 15: there.call("rampart", k * 60.0, 12.0 + i * 8.0, k * PI / 2)
+	for h: Array in [[-24, 60], [22, 64], [-40, 82], [38, 86], [-14, 96], [14, 98], [44, 54], [-46, 50], [30, 40], [-30, 36], [-14, 116], [14, 114], [32, 108], [-34, 106]]: there.call("house_a" if int(h[0]) % 4 else "house_b", h[0], h[1], h[0] * 0.3)
+	_ember.append(_shine(CROWN, 14.0, Color(1.0, 0.84, 0.6, 1.0)))
+	_ember.append(_shine(CROWN, 46.0, Color(1.0, 0.45, 0.13, 0.5)))
 
 
 func _shine(p: Vector3, wide: float, c: Color) -> MeshInstance3D:
@@ -111,9 +111,9 @@ func _shine(p: Vector3, wide: float, c: Color) -> MeshInstance3D:
 ## The tower's crown bursts. It is seen at once and heard a good while later. Nothing shows who or what did it.
 func blast() -> void:
 	for m in _ember: m.visible = false
-	var white := _shine(CROWN, 30.0, Color(1.0, 0.95, 0.85, 1.0))
-	var fire := _shine(CROWN, 60.0, Color(1.0, 0.5, 0.16, 0.95))
-	var wave := _shine(CROWN, 60.0, Color(1.0, 0.36, 0.12, 0.4))
+	var white := _shine(CROWN, 40.0, Color(1.0, 0.95, 0.85, 1.0))
+	var fire := _shine(CROWN, 80.0, Color(1.0, 0.5, 0.16, 0.95))
+	var wave := _shine(CROWN, 80.0, Color(1.0, 0.36, 0.12, 0.4))
 	var t := create_tween().set_parallel()
 	t.tween_property(white, "scale", Vector3.ONE * 2.6, 0.12)
 	t.tween_property(white.material_override, "albedo_color:a", 0.0, 0.9).set_delay(0.12)
@@ -127,15 +127,15 @@ func blast() -> void:
 	# Pieces of the crown, trailing fire
 	for i in 9:
 		var bit := _shine(CROWN, randf_range(3.0, 6.0), Color(1.0, 0.6, 0.25, 1.0))
-		var to := Vector3(randf_range(-1, 1), randf_range(0.1, 1.0), randf_range(-0.3, 0.3)).normalized() * randf_range(28.0, 62.0)
+		var to := Vector3(randf_range(-1, 1), randf_range(0.1, 1.0), randf_range(-0.3, 0.3)).normalized() * randf_range(36.0, 84.0)
 		var life := randf_range(1.5, 2.6)
 		var b := create_tween()
 		b.tween_method(func(k: float) -> void: bit.position = CROWN + to * (1.0 - pow(1.0 - k, 2.0)) + Vector3.DOWN * 52.0 * k * k, 0.0, 1.0, life)
 		b.parallel().tween_property(bit.material_override, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN)
 		b.tween_callback(bit.queue_free)
 	# What is left: a glow that is no longer gold, and smoke
-	_shine(CROWN + Vector3.DOWN * 3.0, 24.0, Color(1.0, 0.2, 0.05, 0.4))
-	for e: Array in [[Vector3(0, 0, 4), 30.0, 74.0, 16], [Vector3(-14, -34, 40), 20.0, 46.0, 9]]:
+	_shine(CROWN + Vector3.DOWN * 14.0, 34.0, Color(1.0, 0.2, 0.05, 0.4))
+	for e: Array in [[Vector3(0, 0, 4), 38.0, 80.0, 16], [Vector3(-14, -84, 50), 20.0, 40.0, 9]]:
 		var s := smoke(CROWN + e[0], e[1], e[2], Color(0.05, 0.035, 0.04, 0.62), e[3])
 		s.preprocess = 0.0
 		s.speed_scale = 1.8

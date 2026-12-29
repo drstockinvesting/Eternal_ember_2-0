@@ -14,9 +14,9 @@ const STONE: Array[String] = ["rampart", "palisade", "wall_tower", "gatehouse", 
 const MOODS := {
 	"morning": {"sky": Color(0.3, 0.47, 0.72), "low": Color(0.76, 0.8, 0.8), "sun": Color(1.0, 0.93, 0.8), "power": 1.35, "from": Vector3(-46, 48, 0), "ambient": Color(0.62, 0.67, 0.76), "fill": 1.05, "fog": [60.0, 420.0]},
 	"late": {"sky": Color(0.31, 0.4, 0.58), "low": Color(0.87, 0.72, 0.56), "sun": Color(1.0, 0.79, 0.54), "power": 1.45, "from": Vector3(-27, 62, 0), "ambient": Color(0.62, 0.6, 0.66), "fill": 1.0, "fog": [45.0, 330.0]},
-	"dusk": {"sky": Color(0.21, 0.23, 0.36), "low": Color(0.74, 0.54, 0.47), "sun": Color(1.0, 0.72, 0.5), "power": 1.15, "from": Vector3(-16, 40, 0), "ambient": Color(0.55, 0.52, 0.64), "fill": 1.1, "fog": [50.0, 360.0]},
+	"dusk": {"sky": Color(0.21, 0.23, 0.36), "low": Color(0.74, 0.54, 0.47), "sun": Color(1.0, 0.72, 0.5), "power": 1.15, "from": Vector3(-16, 40, 0), "ambient": Color(0.55, 0.52, 0.64), "fill": 1.1, "fog": [70.0, 700.0]},
 	"evening": {"sky": Color(0.1, 0.13, 0.26), "low": Color(0.62, 0.37, 0.33), "sun": Color(1.0, 0.62, 0.42), "power": 0.8, "from": Vector3(-13, 112, 0), "ambient": Color(0.46, 0.47, 0.66), "fill": 0.95, "fog": [70.0, 760.0]},
-	"fallen": {"sky": Color(0.24, 0.2, 0.22), "low": Color(0.47, 0.35, 0.32), "sun": Color(1.0, 0.7, 0.52), "power": 1.25, "from": Vector3(-33, 128, 0), "ambient": Color(0.62, 0.56, 0.6), "fill": 1.35, "fog": [34.0, 300.0]},
+	"fallen": {"sky": Color(0.24, 0.2, 0.22), "low": Color(0.47, 0.35, 0.32), "sun": Color(1.0, 0.7, 0.52), "power": 1.25, "from": Vector3(-33, 128, 0), "ambient": Color(0.62, 0.56, 0.6), "fill": 1.35, "fog": [50.0, 640.0]},
 }
 
 var spawn := Vector3.ZERO
@@ -66,6 +66,7 @@ func start(mood: String) -> void:
 	light(mood)
 	Game.camera.cam.far = 620.0
 	Game.camera.rest = -0.24
+	Game.camera.look_up = 1.0
 
 
 func light(mood: String) -> void:
@@ -81,7 +82,7 @@ func light(mood: String) -> void:
 	sky.sky_curve = 0.11
 	sky.ground_horizon_color = m.low
 	sky.ground_bottom_color = (m.low as Color).darkened(0.35)
-	sky.sun_angle_max = 24.0
+	sky.sun_angle_max = 13.0
 	sky.sun_curve = 0.09
 	env.sky = Sky.new()
 	env.sky.sky_material = sky

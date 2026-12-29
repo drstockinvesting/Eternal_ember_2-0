@@ -6,6 +6,7 @@ var cam := Camera3D.new()
 var yaw := 0.0
 var pitch := -0.5
 var rest := -0.5        ## the tilt it comes back to by itself; lower under an open sky, to show more of it
+var look_up := 0.3      ## how far it may tilt up; more under an open sky, where there is something to look up at
 var lock: Foe
 var dist := 8.2
 var _cur_dist := 8.2
@@ -74,7 +75,7 @@ func _process(dt: float) -> void:
 	if look != Vector2.ZERO:
 		_idle_look = 0.0
 		yaw = wrapf(yaw - look.x, -PI, PI)
-		pitch = clampf(pitch + look.y * (1.0 if Game.setting("invert") else -1.0), -1.15, 0.3)
+		pitch = clampf(pitch + look.y * (1.0 if Game.setting("invert") else -1.0), -1.15, look_up)
 	else:
 		_idle_look += real
 	if is_instance_valid(lock) and lock.alive:
@@ -97,6 +98,9 @@ func _process(dt: float) -> void:
 		target += (lock.global_position - p.global_position).limit_length(6.0) * 0.22
 	_pivot = _pivot.lerp(target, 1.0 - exp(-14.0 * real)) if _pivot.distance_to(target) < 12.0 else target
 	var want_dist := dist + (1.4 if p.in_combat() else 0.0)
+	# Past a little way up it stays where it is, behind the hero, and only tilts: any lower and it would be in the ground.
+	var over := maxf(pitch - 0.1, 0.0) if look_up > 0.3 else 0.0
+	pitch -= over
 	# Rooms have no ceiling: when a wall is behind us, tilt up and over it instead of zooming into the hero.
 	var lift := 0.0
 	var best := 0.0
@@ -115,7 +119,8 @@ func _process(dt: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var s := _trauma * _trauma
 	var off := Vector3(sin(t * 61.0), sin(t * 73.0 + 1.7), 0) * s * 0.35
-	cam.global_transform = Transform3D(b * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _pivot + b * (Vector3(0, 0, _cur_dist) + off))
+	pitch += over
+	cam.global_transform = Transform3D(b * Basis(Vector3.RIGHT, over) * Basis(Vector3.FORWARD, sin(t * 53.0) * s * 0.03), _pivot + b * (Vector3(0, 0, _cur_dist) + off))
 	if _shot != null or _shot_k > 0.0:
 		_shot_k = move_toward(_shot_k, 1.0 if _shot != null else 0.0, real / maxf(_shot_t, 0.01))
 		if _shot != null: _shot_at = _shot_at.interpolate_with(_shot, 1.0 - exp(-real * 4.0 / maxf(_shot_t, 0.01)))

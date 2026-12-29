@@ -6,8 +6,10 @@ extends Outdoors
 const TOWN := Rect2(-60, -66, 120, 136)       ## what the walls of the fortress enclose
 const GATE := Vector3(0, 0, 70)
 const DOOR := Vector3(0, 0, -58)              ## the castle's doorway
-const RUBBLE := Vector3(-15, 0, -51)          ## what blocks the way to the royal quarters, once it has come down
-const TOWER := Vector3(6, 0, -92)
+const RUBBLE := Vector3(-31.9, 0, -53)          ## what blocks the way to the royal quarters, once it has come down
+const TOWER := Vector3(0, 0, -142)
+const CROWN := TOWER + Vector3(0, 312, 0)     ## where the ember hangs: clear of the crown, or the tower's own top hides it from the street
+const CASTLE := Rect2(-72, -190, 144, 137)    ## level ground under it all
 const PATH_WEST := Vector3(-84, 0, -8)        ## where the mountain path begins
 ## The path to the mountain, and the road.
 const WAYS: Array[Array] = [
@@ -21,13 +23,13 @@ var ember_at := Vector3.ZERO  ## where the ember rests in this age
 
 
 func height(x: float, z: float) -> float:
-	var out := maxf(maxf(absf(x) - 62.0, 0.0), maxf(-100.0 - z, z - 74.0))
+	var out := maxf(maxf(absf(x) - 62.0, 0.0), maxf(-186.0 - z, z - 74.0))
 	var near_road := 1.0 - smoothstep(5.0, 24.0, _off_way(1, x, z)) if z > 60.0 else 0.0
 	var wild := smoothstep(0.0, 60.0, out)
 	var y := (_noise.get_noise_2d(x, z) * 7.0 + 2.5) * wild * (1.0 - near_road)
 	y += _noise.get_noise_2d(x * 0.35 + 90.0, z * 0.35) * 34.0 * smoothstep(60.0, 260.0, out)
 	# The mountain stands in the west and runs on behind the castle.
-	var m := smoothstep(70.0, 330.0, -x - z * 0.12) + 0.75 * smoothstep(120.0, 420.0, -z - 20.0)
+	var m := smoothstep(70.0, 330.0, -x - z * 0.12) + 0.75 * smoothstep(175.0, 420.0, -z - 20.0)
 	y += m * (105.0 + 60.0 * absf(_noise.get_noise_2d(x * 0.6, z * 0.6 + 40.0)) + 26.0 * _noise.get_noise_2d(x * 2.0, z * 2.0))
 	return y
 
@@ -72,6 +74,7 @@ func build(a: int, mood: String, overrun := false, all_ages := false) -> void:
 	if a == 2 or all_ages: _fortress("age2" if all_ages else "")
 	_nature()
 	flush()
+	if a == 2: Game.camera.rest = -0.14       # low, for the castle to stand over everything
 	spawn = Vector3(3, 0, 40) if a == 0 else at(1.5, 161)
 	Sfx.music("" if overrun else "music_hub")
 
@@ -135,27 +138,29 @@ func _fortress(to: String) -> void:
 		for i in 6: put("rampart", k * (12.4 + i * 8.0), 70, 0, 1.0, Vector3.ZERO, to)
 		box(Vector3(52, 12, 2.6), Transform3D(Basis.IDENTITY, Vector3(k * 34.0, 6, 70)), body)
 		box(Vector3(5.4, 14, 5.6), Transform3D(Basis.IDENTITY, Vector3(k * 5.7, 7, 70)), body)
-		for i in 5: put("rampart", k * (24.0 + i * 8.0), -62, 0, 1.0, Vector3.ZERO, to)
-		box(Vector3(40, 12, 2.6), Transform3D(Basis.IDENTITY, Vector3(k * 40.0, 6, -62)), body)
-		for z: float in [70, 24, -20, -64]: put("wall_tower", k * 60.0, z, 0, 1.0, Vector3.ZERO, to)
+		for z: float in [70, 24, -20]: put("wall_tower", k * 60.0, z, 0, 1.0, Vector3.ZERO, to)
 	put("gatehouse", GATE.x, GATE.z, 0, 1.0, Vector3.ZERO, to)
 	put("keep", DOOR.x, DOOR.z, 0, 1.0, Vector3.ZERO, to)
-	for k: float in [-1.0, 1.0]: box(Vector3(19, 16, 8), Transform3D(Basis.IDENTITY, DOOR + Vector3(k * 11.35, 8, -1.6)), body)
-	box(Vector3(6, 14, 1), Transform3D(Basis.IDENTITY, DOOR + Vector3(0, 7, -5.5)), body)
+	for k: float in [-1.0, 1.0]:
+		box(Vector3(50, 40, 8), Transform3D(Basis.IDENTITY, DOOR + Vector3(k * 38.0, 20, -3.0)), body)
+		box(Vector3(8.4, 40, 8), Transform3D(Basis.IDENTITY, DOOR + Vector3(k * 8.9, 20, -1.0)), body)
+		box(Vector3(10, 40, 10), Transform3D(Basis.IDENTITY, DOOR + Vector3(k * 15.5, 20, 1.5)), body)
+		box(Vector3(18, 40, 18), Transform3D(Basis.IDENTITY, DOOR + Vector3(k * 55.0, 20, -4.0)), body)
+	box(Vector3(11, 20, 1), Transform3D(Basis.IDENTITY, DOOR + Vector3(0, 10, -5.5)), body)
 	for k: float in [-1.0, 1.0]:                  # doors ajar, and the dark behind them
-		put("keep_door", DOOR.x + k * 1.8, DOOR.z + 0.4, -0.95 if k < 0.0 else PI + 0.95, 1.0, Vector3.ZERO, to)
+		put("keep_door", DOOR.x + k * 4.7, DOOR.z + 0.6, -0.95 if k < 0.0 else PI + 0.95, 2.6, Vector3.ZERO, to)
 	var dark := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(5.0, 6.0)
+	q.size = Vector2(9.6, 14.0)
 	dark.mesh = q
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = Color(0.012, 0.008, 0.01)
 	m.disable_fog = true
 	dark.material_override = m
-	dark.position = DOOR + Vector3(0, 3.0, -2.45)
+	dark.position = DOOR + Vector3(0, 7.0, -4.4)
 	group(to).add_child(dark)
-	put("great_tower", TOWER.x, TOWER.z, 0.2, 1.0, Vector3.ZERO, to)
+	put("great_tower", TOWER.x, TOWER.z, 0.0, 1.0, Vector3.ZERO, to)
 	keep_clear(DOOR.x, DOOR.z, 30.0)
 	# Streets
 	var n := 0
@@ -167,7 +172,7 @@ func _fortress(to: String) -> void:
 		n += 1
 		_house_at(h[0], h[1], _toward(h[0], h[1]) if Vector2(h[0], h[1]).length() < 30.0 else roundf(_toward(h[0], h[1]) / (PI / 2)) * PI / 2, n, to)
 	put("plinth", 0, 0, 0, 1.0, Vector3(3.2, 1.0, 3.2), to)
-	if age == 2 and ember_at == Vector3.ZERO: ember_at = TOWER + Vector3(0, 55.0, 0)
+	if age == 2 and ember_at == Vector3.ZERO: ember_at = CROWN
 	if fallen: _overrun(to)
 
 
@@ -179,19 +184,19 @@ func _house_at(x: float, z: float, yaw: float, n: int, to: String) -> void:
 ## The way to the royal quarters, under what fell from above.
 func _rubble(to: String) -> void:
 	for e: Array in [["boulder_a", 0, -1.6, 2.6], ["boulder_b", -3.0, -1.0, 2.2], ["boulder_b", 2.9, -1.2, 2.3], ["boulder_a", -1.4, 0.9, 1.5], ["boulder_b", 1.6, 0.8, 1.35], ["boulder_a", 4.6, 0.3, 1.1], ["boulder_a", -4.8, 0.4, 1.2], ["boulder_b", 0.2, 2.1, 0.7], ["boulder_a", -2.9, 2.2, 0.6]]:
-		put(e[0], RUBBLE.x + e[1], RUBBLE.z + e[2], e[1] * 2.3 + e[2], e[3], Vector3.ZERO, to, 0.1)
+		put(e[0], RUBBLE.x + e[1] * 1.35, RUBBLE.z + e[2] * 1.35, e[1] * 2.3 + e[2], e[3] * 1.5, Vector3.ZERO, to, 0.1)
 	for e: Array in [[-1.6, 2.6, -1.6, 0.5, 0.9], [1.7, 2.9, -1.2, -0.7, -0.7], [0.2, 1.5, 0.8, 1.5, 0.35]]:      # beams
 		var beam := MeshInstance3D.new()
 		var m := BoxMesh.new()
-		m.size = Vector3(0.32, 4.6, 0.32)
+		m.size = Vector3(0.5, 7.6, 0.5)
 		beam.mesh = m
 		var wood := StandardMaterial3D.new()
 		wood.albedo_color = Color(0.13, 0.085, 0.055)
 		wood.roughness = 1.0
 		beam.material_override = wood
-		beam.transform = Transform3D(Basis.from_euler(Vector3(e[3], 0.0, e[4])), RUBBLE + Vector3(e[0], e[1], e[2]))
+		beam.transform = Transform3D(Basis.from_euler(Vector3(e[3], 0.0, e[4])), RUBBLE + Vector3(e[0], e[1], e[2]) * 1.4)
 		group(to).add_child(beam)
-	box(Vector3(12, 5, 4.4), Transform3D(Basis.IDENTITY, RUBBLE + Vector3(0, 2.5, -0.8)), body)
+	box(Vector3(16, 7, 6.0), Transform3D(Basis.IDENTITY, RUBBLE + Vector3(0, 3.5, -1.0)), body)
 
 
 ## Fires and smoke. The cloud about the tower's crown keeps its secret.
@@ -203,12 +208,17 @@ func _overrun(to: String) -> void:
 		smoke(p + Vector3.UP, 7.0, 34.0, Color(0.075, 0.06, 0.06, 0.42), 12, to)
 	for e: Array in [[8.0, 26.0], [-7.0, -30.0], [13.0, -14.0]]: blaze(at(e[0], e[1]), 1.0, true, to)
 	for k: float in [-1.0, 1.0]:
-		var veil := smoke(TOWER + Vector3(-6.0, 49.0 + k * 2.0, k * 4.0), 30.0, 17.0, Color(0.1, 0.08, 0.08, 0.7), 22, to)
+		var veil := smoke(CROWN + Vector3(-12.0, -36.0 + k * 18.0, 16.0 + k * 10.0), 105.0, 60.0, Color(0.17, 0.135, 0.135, 0.8), 30, to)
+		(veil.material_override as StandardMaterial3D).disable_fog = true
+		veil.scale_amount_min = 0.7
+		veil.scale_amount_curve = null
+		veil.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		veil.emission_sphere_radius = 24.0
 		veil.direction = Vector3(1, 0.5, -k * 0.4)
-		veil.lifetime = 9.0
-		veil.preprocess = 9.0
-		veil.initial_velocity_min = 0.4
-		veil.initial_velocity_max = 1.7
+		veil.lifetime = 14.0
+		veil.preprocess = 14.0
+		veil.initial_velocity_min = 1.0
+		veil.initial_velocity_max = 4.5
 	for e: Array in [["cart", 5.5, 56.0, 0.9, Vector3(1.8, 1.4, 2.6)], ["barrel_large", -6.6, 38.0, 0, Vector3(1, 1.4, 1)], ["crates_stacked", 6.8, 35.0, 0.6, Vector3(1.3, 1.8, 1.3)], ["box_stacked", -6.9, 57.0, 0.3, Vector3(1.3, 1.5, 1.3)],
 			["barricade", -7.0, 11.0, 0.35, Vector3(4, 1.8, 1.4)], ["barricade", 7.2, 10.6, -0.4, Vector3(4, 1.8, 1.4)], ["barricade", -11.5, 8.0, 0.85, Vector3(4, 1.8, 1.4)], ["barricade", 11.6, 7.6, -0.9, Vector3(4, 1.8, 1.4)],
 			["barricade", -12.0, -9.0, 2.4, Vector3(4, 1.8, 1.4)], ["barricade", 12.0, -9.5, -2.4, Vector3(4, 1.8, 1.4)], ["crates_stacked", 9.4, 4.8, 0.2, Vector3(1.3, 1.8, 1.3)], ["barrel_large", -9.6, 5.0, 0, Vector3(1, 1.4, 1)]]:
@@ -221,7 +231,7 @@ func _nature() -> void:
 		if town and TOWN.grow(5.0).has_point(Vector2(x, z)): return 0.0
 		return 1.0
 	var wood := func(x: float, z: float) -> float:         # thick in the west and along the road's far end, thin near the houses
-		if town and TOWN.grow(9.0).has_point(Vector2(x, z)): return 0.0
+		if town and (TOWN.grow(9.0).has_point(Vector2(x, z)) or CASTLE.has_point(Vector2(x, z))): return 0.0
 		var r := Vector2(x, z * 0.8).length()
 		return smoothstep(34.0, 80.0, r) * clampf(0.55 + _noise.get_noise_2d(x * 1.4, z * 1.4) * 1.6, 0.05, 1.0)
 	var all := land.grow(-3.0)
@@ -231,7 +241,7 @@ func _nature() -> void:
 		for p: Array in [[-9, 14, 1.1], [15, 2.5, 1.0], [-22, 3, 1.2], [6, 27, 1.15]]:
 			put("oak_a", p[0], p[1], p[0], p[2], Vector3(0.7, 4, 0.7), "age0" if _groups.has("age0") else "")
 	grow(["pine_a", "pine_b"], land.grow(130.0), 620, func(x: float, z: float) -> float:
-		if land.has_point(Vector2(x, z)) or height(x, z) > 75.0: return 0.0
+		if land.has_point(Vector2(x, z)) or CASTLE.has_point(Vector2(x, z)) or height(x, z) > 75.0: return 0.0
 		return clampf(0.5 + _noise.get_noise_2d(x * 1.2, z * 1.2) * 2.0, 0.0, 1.0), Vector3.ZERO, Vector2(0.9, 1.7), "", 0.9)
 	grow(["bush_a", "bush_b"], all, 150, open, Vector3.ZERO, Vector2(0.8, 1.5))
 	grow(["boulder_a", "boulder_b"], all, 60, wood, Vector3(1.3, 1, 1.3), Vector2(0.6, 1.5), "", 0.1)

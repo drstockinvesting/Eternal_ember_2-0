@@ -131,6 +131,7 @@ func stage(w: World) -> void:
 	camera.follow(0.0)
 	camera.cam.far = 90.0
 	camera.rest = -0.5
+	camera.look_up = 0.3
 	world = w
 	_root3d.add_child(w)
 
