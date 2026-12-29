@@ -275,7 +275,7 @@ func fortress() -> void:
 	make("great_tower", _great_tower, 7.0)
 
 
-## The castle: the whole north side of the town, three tiers and some 120 m high, so that the houses before it look like toys.
+## The castle: the whole north side of the town, three tiers and some 145 m high to its tallest spires, so that the houses before it look like toys.
 ## The doorway (9.4 m wide) is at the origin, front is +Z.
 func _castle(s: Bake.Soup) -> void:
 	var n := s.v.size()
@@ -314,7 +314,7 @@ func _castle(s: Bake.Soup) -> void:
 	_shift(s, n, Vector3(0, 0, -47.0))
 
 
-## 290 m high and 80 across at the foot. Made to be looked up at.
+## 295 m high and 80 across at the foot. Made to be looked up at.
 func _great_tower(s: Bake.Soup) -> void:
 	var prof := [[-1.0, 40.0], [6.0, 39.0], [8.0, 36.0], [84.0, 32.0], [89.0, 36.5], [97.0, 36.5], [99.0, 29.0], [148.0, 25.5], [153.0, 29.5], [160.0, 29.5], [162.0, 23.0], [203.0, 20.5], [207.0, 24.0], [213.0, 24.0], [215.0, 18.5], [240.0, 17.5], [248.0, 24.0], [255.0, 24.6], [255.2, 0.0]]
 	var fine := []                           # enough rings for the shade to have something to lie on
