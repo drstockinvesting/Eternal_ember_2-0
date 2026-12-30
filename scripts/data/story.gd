@@ -16,13 +16,13 @@ const CAPTAIN := "Captain of the guard"
 
 const OVERHEARD: Array[String] = ["She should have been back by now...", "It's only mushrooms. She knows the way."]
 const VILLAGE: Array[Array] = [
-	["Her mother", "My daughter went up the mountain at first light, for mushrooms. She should have been back by noon."],
-	["The woodcutter", "There are wolves up there this year. Bold ones. I've stopped cutting past the second bend."],
+	["Her mother", "My daughter went up the mountain at first light, for mushrooms. She should have been back a long time ago."],
+	["The woodcutter", "There are wolves up there. Bold ones. I've stopped cutting past the second bend to stay clear of them."],
 	[BOY, "Which way did she go?"],
 	["Her mother", "The high path, to the old cave. She says the best ones grow there."],
-	["The woodcutter", "The men will be in from the fields by dark. We'll go up then, all of us."],
+	["The woodcutter", "The men are out working in the fields until dark. What can we do until then?"],
 	[BOY, "Dark is a long way off. I'll go now."],
-	["The woodcutter", "...Then take my walking stick, at least. And shout if you see her."]]
+	["The woodcutter", "...Then take my walking stick, at least. The mountain can get pretty steep."]]
 ## Said once by whoever the boy stops to talk to on his way round.
 const GOSSIP := {
 	"smith": ["The farmer", "Lost? You've lived here all your life. If it's news you want, they're all at the well."],
@@ -35,9 +35,9 @@ const RESCUE: Array[Array] = [
 	[GIRL, "I... I think so. You came all the way up here with a stick?"],
 	[GIRL, "Wait. Behind you!"]]
 const AFTER: Array[Array] = [
-	[GIRL, "You were down. I saw you. Nobody gets up from that."],
-	[BOY, "I don't think that was me."],
-	[GIRL, "It's following you."]]
+	[GIRL, "There was blood everywhere. Nobody gets up from that."],
+	[BOY, "I don't know."],
+	[GIRL, "That...ember...it's following you."]]
 
 ## Three pictures, a few seconds each.
 const RISE: Array[String] = ["The ember followed them home.", "Around its light, the village became a small kingdom.", "The kingdom became a mighty fortress, and its tallest tower held the ember."]
@@ -47,15 +47,15 @@ const BLAST := "That was home..."
 const HOMEWARD: Array[String] = ["Nobody on the walls. Nobody at the gate.", "Smoke... That's coming from inside."]
 const HEADING := "They aren't even looking at me. They're all going to the castle."
 const RESISTANCE: Array[Array] = [
-	[CAPTAIN, "Hold! Hold, it's the prince! My prince, you're alive!"],
-	[PRINCE, "I saw the explosion. What happened here?"],
-	[CAPTAIN, "We don't know. They just started showing up. In the streets, in the cellars, everywhere at once."],
+	[CAPTAIN, "Hold! Hold, it's the prince! My prince, I'm glad you're here!"],
+	[PRINCE, "I saw the explosion. What happened?"],
+	[CAPTAIN, "We don't know. We heard the blast and then the fiends just started showing up everywhere!"],
 	["A hunter", "Most of them walk straight past us. Whatever they want, it's in the castle."],
 	[PRINCE, "My mother and father. Where are they?"],
-	[CAPTAIN, "We're trying to clear the path to the royal quarters now. It's all come down. Big, heavy stones, right across the way."],
-	["A hunter", "With the ember's power we'd have been through already. We don't have it anymore."],
-	[CAPTAIN, "But we saw the king. He was heading up the tower."],
-	[PRINCE, "Then I'm going after my father. Get to my mother."],
+	[CAPTAIN, "The queen has been resting in the royal quarters. We're trying to clear the path there now. It's all come down. Big, heavy stones, right across the way."],
+	["A hunter", "I will stay here and help remove the rubble. I hope she's ok!"],
+	[CAPTAIN, "The last we saw the king, he was racing up the tower. We sent guards, but none have returned."],
+	[PRINCE, "I'm going to look for my father. Get to my mother."],
 	[CAPTAIN, "We won't stop digging till we reach her. Go!"]]
 const DIGGING := "Go on, my prince! We'll get through to her."
 

@@ -112,7 +112,7 @@ func _facts() -> void:
 	# What the player must be told, and what must stay hidden for now
 	var all := " ".join(Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.RESISTANCE.map(func(l: Array) -> String: return l[1]) + Story.RESCUE.map(func(l: Array) -> String: return l[1])
 		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING, Story.HUNT, Story.BLAST, Story.DIGGING]).to_lower()
-	for w: String in ["mushrooms", "are you okay", "just started showing up", "explosion", "we're trying to clear the path to the royal quarters now", "heading up the tower", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
+	for w: String in ["mushrooms", "are you okay", "just started showing up", "explosion", "royal quarters", "we're trying to clear the path there now", "up the tower", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
 	for w: String in ["shatter", "floor", "dead", "died", "her body", "killed", "haven't been seen"]: ok(not w in all, "nobody says '%s'" % w)
 
 
