@@ -45,6 +45,10 @@ func _ready() -> void:
 	apply_settings.call_deferred()      # Controls autoload is ready by then
 
 
+## What the prince has on until he finds armour in the tower.
+const HUNTING_CLOTHES := {"cls": "leather", "model": "Rogue_Hooded", "name": "Hunting Leathers", "look": "prince"}
+
+
 # --- profile ---------------------------------------------------------------
 func new_profile() -> Dictionary:
 	var p := {"v": SAVE_VERSION, "seed": randi(), "level": 1, "embers": 0, "shards": 5, "points": 1, "attrs": {"str": 0, "dex": 0, "vit": 0, "end": 0, "flm": 0},
@@ -60,9 +64,7 @@ func new_profile() -> Dictionary:
 		w.base = {"damage": Loot.WEAPONS[c[1]].dmg}
 		p.equip[c[0]] = w
 	var ch := Loot.generate(r, 1, Loot.COMMON, "chest")
-	ch.cls = "plate"
-	ch.model = "Knight"
-	ch.name = "Dented Cuirass"
+	ch.merge(HUNTING_CLOTHES, true)
 	ch.base = {"armor": 15.0, "hp": 10.0}
 	p.equip["chest"] = ch
 	return p
@@ -148,6 +150,7 @@ func sanitize(d: Dictionary) -> Dictionary:
 	var items: Array = out.bag + out.equip.values()
 	for it: Dictionary in items:
 		for k in ["rarity", "ilvl", "plus"]: it[k] = int(it[k])
+		if it.name == "Dented Cuirass": it.merge(HUNTING_CLOTHES, true)       # what a new hero wore before the story had him out hunting
 	var s := SETTINGS.duplicate()
 	s.merge(out.settings, true)
 	for k in ["quality", "autosalvage"]: s[k] = int(s[k])

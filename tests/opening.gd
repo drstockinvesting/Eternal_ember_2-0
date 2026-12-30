@@ -14,7 +14,7 @@ var clock := 0.0                    ## seconds of play
 var watched := 0.0                  ## of those, seconds the player could do nothing but watch
 var longest := 0.0                  ## the longest of those stretches
 var _stretch := 0.0
-var seen := {}                      ## lines heard, goals set, chapters reached
+var seen := {}                      ## lines heard, chapters reached, and what the cave showed
 var _n := 0
 var _shot_t := 0.0
 var _press_t := 0.0
@@ -22,6 +22,8 @@ var _stuck_t := 0.0
 var _side := 0.0
 var _last := Vector3.ZERO
 var _attack_t := 0.0
+var _stood := 0.0                   ## seconds spent next to the wolves without a blow
+var _hp := 0.0
 var _chapter_t := {}
 var _heavy := {}                    ## chapter -> the most [draw calls, thousands of triangles] in one frame
 
@@ -36,7 +38,7 @@ func ok(c: bool, what: String) -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = -10
-	Game.save_path = "user://opening_test.json"
+	Game.save_path = "user://opening_test_%d.json" % OS.get_process_id()      # several may run at once
 	Game.profile = Game.new_profile()
 	if OS.has_environment("Q"): Game.profile.settings.quality = int(OS.get_environment("Q"))
 	Game.recompute()
@@ -69,10 +71,10 @@ func run() -> void:
 		Game.main.menus._start()
 	await get_tree().create_timer(1.5).timeout
 	ok(Game.main.story != null, "a new hero begins with the story")
-	var limit := 420.0
+	var limit := 420.0 if OS.get_environment("IDLE") != "1" else 900.0
 	while Game.main.story and clock < limit: await get_tree().process_frame
 	if Game.main.story: print("stuck: player %s state %s, foes %s" % [Game.player.global_position, Game.player.state, Game.foes.map(func(f: Foe) -> String: return "%s %s hp %.0f" % [f.name, f.global_position, f.hp])])
-	ok(clock < limit, "the opening comes to its end (stopped in %s, goal '%s')" % [Game.main.story.chapter if Game.main.story else "-", Game.hud.goal])
+	ok(clock < limit, "the opening comes to its end (stopped in %s, led to %s)" % [Game.main.story.chapter if Game.main.story else "-", Game.hud.goal_at])
 	set_process(false)
 	Controls.touch_move = Vector2.ZERO
 	await get_tree().create_timer(1.5).timeout
@@ -103,6 +105,22 @@ func _facts() -> void:
 			var at := Foes.attack(raw)
 			ok(ActorModel.beast_library().has_animation(at.anim), "%s: %s is a move it has" % [k, at.id])
 	for c: String in ["Idle", "Idle_Combat", "Walking_A", "Walking_Backwards", "Running_A", "Hit_A", "Hit_B", "Death_A", "Howl", "Cower"]: ok(ActorModel.beast_library().has_animation(c), "animals can %s" % c)
+	# The prince wears hunting clothes until he finds something better
+	var chest: Dictionary = Game.new_profile().equip.chest
+	ok(chest.look == "prince" and chest.model == "Rogue_Hooded" and chest.base.armor == 15.0, "a new hero is dressed for the hunt")
+	var past := Game.new_profile()
+	past.equip.chest.merge({"cls": "plate", "model": "Knight", "name": "Dented Cuirass", "plus": 2}, true)
+	past.equip.chest.erase("look")
+	past = Game.sanitize(JSON.parse_string(JSON.stringify(past)))
+	ok(past.equip.chest.look == "prince" and past.equip.chest.plus == 2, "so is one from an older save, still in the first cuirass")
+	var worn: Dictionary = Game.profile.equip.chest
+	var found := Loot.generate(Game.rng, 1, Loot.COMMON, "chest")
+	Game.profile.equip.chest = found
+	Game.player.refresh_gear()
+	ok(Game.player.model.dye.a == 0.0, "armour from the tower replaces them")
+	Game.profile.equip.chest = worn
+	Game.player.refresh_gear()
+	ok(Game.player.model.dye == Folk.LOOKS.prince.dye, "and until then they stay on")
 	# The castle dwarfs the town, and its tower the castle
 	var tower := Art.mesh("great_tower").get_aabb().size
 	var keep := Art.mesh("keep").get_aabb().size
@@ -228,8 +246,8 @@ func _replays() -> void:
 
 func _whole(when: String) -> void:
 	var p := Game.player
-	ok(not p.deathless and not p.calm and p.visible and p.model.scale == Vector3.ONE and p.model.dye.a == 0.0, "the hero is himself again %s" % when)
-	ok(not Game.hud.bare and Game.hud.goal == "" and Game.hud.goal_at == null and Game.camera.cam.far == 90.0, "the screen and the camera are too %s" % when)
+	ok(not p.deathless and not p.calm and p.visible and p.model.scale == Vector3.ONE and p.model.dye == Folk.LOOKS.get(Game.profile.equip.chest.get("look", ""), {}).get("dye", Color(1, 1, 1, 0)), "the hero is himself again %s" % when)
+	ok(not Game.hud.bare and Game.hud.goal_at == null and Game.camera.cam.far == 90.0, "the screen and the camera are too %s" % when)
 
 
 func _after(from: String) -> void:
@@ -241,9 +259,14 @@ func _after(from: String) -> void:
 	for c in chapters: ok(seen.has(c), "%s was played" % c)
 	for l: Array in (Story.VILLAGE if "village" in chapters else []) + (Story.RESCUE + Story.AFTER if "cave" in chapters else []) + Story.RESISTANCE: ok(seen.has(l[1]), "heard: %s" % l[1])
 	if "cave" in chapters:
-		ok(seen.get("weak", 99.0) < 8.0 and seen.get("strong", 0.0) > 40.0, "the boy's blows grow from %.0f to %.0f" % [seen.get("weak", 0.0), seen.get("strong", 0.0)])
+		ok(seen.get("weak", 99.0) == Opening.BOY_HIT.x and seen.get("strong", 0.0) == Opening.BOY_HIT.y, "the boy's blows grow from %.0f to %.0f" % [seen.get("weak", 0.0), seen.get("strong", 0.0)])
 		ok(seen.has("down"), "the great wolf puts him on the ground")
 		ok(seen.has("ember"), "the ember breaks free")
+		ok(not seen.has("unprovoked"), "no wolf turns on him that he has not struck")
+		ok(seen.get("slain", 0) == Opening.PACK and not seen.has("offbeat"), "the glow keeps step with the wolves, then with the great wolf")
+		ok(seen.get("alpha_hp", 1.0) < 0.15 and not seen.has("helped"), "he brings the great wolf down himself (last seen at %.2f)" % seen.get("alpha_hp", 1.0))
+		print("the great wolf took %.0f s; the pack left him %.0f%% of his health at worst" % [seen.get("alpha_s", 0.0), seen.get("pack_low", 1.0) * 100.0])
+	ok(not seen.has("tip"), "no helper text comes up")
 	ok(longest <= 10.0, "nothing is only watched for more than 10 s (%.1f)" % longest)
 	ok(Game.profile.deaths == 0, "nobody dies of it")
 
@@ -263,12 +286,13 @@ func _process(dt: float) -> void:
 	var h: Array = _heavy.get_or_add(st.chapter, [0, 0])
 	h[0] = maxi(h[0], int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
 	h[1] = maxi(h[1], int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0))
-	if Game.hud.goal != "": seen[Game.hud.goal] = true
+	if not Game.hud._tip.is_empty(): seen.tip = true
 	if st.chapter == "cave":
 		seen.weak = minf(seen.get("weak", 99.0), Game.stats.damage) if Game.hud.bare else seen.get("weak", 99.0)
 		seen.strong = maxf(seen.get("strong", 0.0), Game.stats.damage)
 		if p.state == Player.S.SCRIPTED: seen.down = true
 		if is_instance_valid(st.ember): seen.ember = true
+		_watch_cave(st)
 	var talk: Talk = st._talk if is_instance_valid(st._talk) else null
 	if st.busy and talk == null:
 		watched += dt
@@ -291,6 +315,16 @@ func _process(dt: float) -> void:
 	if st.busy or not p.control:
 		Controls.touch_move = Vector2.ZERO
 		return
+	if st.chapter == "cave" and st._wolves.size() == Opening.PACK and p.global_position.distance_to(Cave.GIRL) < 7.5 and _stood < 5.0:       # right behind them, doing nothing
+		if _stood == 0.0: _hp = p.hp
+		_stood += dt
+		_walk(Vector3.ZERO)
+		if _stood >= 5.0:
+			ok(p.hp == _hp and st._wolves.all(func(b: Beast) -> bool: return b.quarry == Cave.GIRL), "the wolves leave him alone until he strikes")
+			ok(st._wolves.all(func(b: Beast) -> bool:
+				var to := (Cave.GIRL - b.global_position) * Vector3(1, 0, 1)
+				return to.length() < 6.0 and b._fwd().dot(to.normalized()) > 0.95), "they stand round the girl and face her")
+		return
 	if Game.hud.prompt != "" and _press_t <= 0.0:
 		_press_t = 0.5
 		_press(Game.hud._prompt_rect().get_center())
@@ -298,7 +332,7 @@ func _process(dt: float) -> void:
 	var foe: Foe = null
 	for f in Game.foes:
 		if f.global_position.distance_to(p.global_position) < 11.0 and (foe == null or f.global_position.distance_to(p.global_position) < foe.global_position.distance_to(p.global_position)): foe = f
-	if foe and not p.calm:
+	if foe and not p.calm and (st.chapter != "cave" or _stood >= 5.0):
 		var to := foe.global_position - p.global_position
 		_walk(to if to.length() > 2.0 else Vector3.ZERO)
 		_attack_t -= dt
@@ -309,6 +343,24 @@ func _process(dt: float) -> void:
 	if Game.hud.goal_at != null: _go_to(Game.hud.goal_at, dt)
 	elif st.chapter == "cave": _go_to(Cave.MIDDLE, dt)
 	else: _walk(Vector3.ZERO)
+
+
+## Notes whatever in the cave does not go as it should.
+func _watch_cave(st: Opening) -> void:
+	var g := st.growth
+	for b: Variant in st._wolves:
+		if is_instance_valid(b) and b.alive and b.quarry == Vector3.INF and b.hp >= b.max_hp: seen.unprovoked = true
+	if st._slain < Opening.PACK and not is_equal_approx(g, 0.5 * st._slain / Opening.PACK): seen.offbeat = true
+	if st._slain != int(seen.get("slain", 0)):
+		seen.slain = st._slain
+		if (Game.main.world as Cave).flare < 0.5: seen.offbeat = true
+	if is_instance_valid(st._alpha) and st._alpha.alive:
+		if not seen.has("alpha"): seen.alpha = clock
+		seen.alpha_s = clock - seen.alpha
+		seen.alpha_hp = st._alpha.hp / st._alpha.max_hp
+		if absf(g - (1.0 - 0.5 * seen.alpha_hp)) > 0.06: seen.offbeat = true
+		if is_instance_valid(st.ember): seen.helped = true
+	elif not seen.has("alpha") and st._slain > 0 and st._slain < Opening.PACK: seen.pack_low = minf(seen.get("pack_low", 1.0), Game.player.hp / Game.stats.hp)
 
 
 func _go_to(to: Vector3, dt: float) -> void:

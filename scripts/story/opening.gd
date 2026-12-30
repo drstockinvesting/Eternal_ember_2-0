@@ -4,16 +4,17 @@ extends Node
 ## Each chapter has a _build_ that puts up its place at once and a _play_ that runs until it hands over to the next.
 ## The boy is played on a borrowed profile, so nothing he does touches the save but the chapter he has reached.
 
-const BOY_HIT := Vector2(4.0, 46.0)          ## what his blows are worth before the ember wakes, and after
+const BOY_HIT := Vector2(2.0, 23.0)          ## what his blows are worth before the ember wakes, and after
+const PACK := 7                              ## wolves round the girl. Between them they are worth half the ember's glow, the great wolf the other half
+const BITES := 5                             ## his half is heard in this many steps
 const HOVER := Vector3(0, 3.3, 0)
 
 var chapter := ""
 var busy := false                ## the story is speaking or showing something: the player waits
 var main: Node = Game.main
-var growth := 0.0                ## 0 to 1: how much of the ember's strength the boy has
+var growth := 0.0                ## 0 to 1: how brightly the ember glows, and how much of its strength the boy has
 var ember: Node3D                ## once it has broken free
 var _hovers := false
-var _steps := 0
 var _light := OmniLight3D.new()
 var _talk: Talk
 var _caption: Label
@@ -21,12 +22,14 @@ var _tapped := false
 var _showing := false
 var _girl: ActorModel
 var _wolves: Array[Beast] = []
-var _pack := 0.0                 # health the wolves came with
-var _fight_t := -1.0
-var _nests: Array = []           # small animals still to come: [place, tip]
+var _slain := 0
+var _alpha: Beast
+var _bites := 0                  # steps of his half already heard
+var _nests: Array = []           # where small animals are still to come
 var _groups: Array = []          # foes still to come: [z the hero must pass, [places]]
 var _march: Array[Dictionary] = []
 var _downs := 0
+var _basket_seen := false
 var _diggers: Array[ActorModel] = []
 
 
@@ -70,7 +73,10 @@ func _enter(ch: String) -> void:
 	_march.clear()
 	_wolves.clear()
 	_diggers.clear()
-	_fight_t = -1.0
+	_slain = 0
+	_alpha = null
+	_bites = 0
+	_basket_seen = false
 	_quiet()
 	if ch in ["hunt", "prince"]: _be_the_hero()
 	else: _be_the_boy()
@@ -95,40 +101,35 @@ func _place(p: Vector3, toward: Vector3) -> void:
 
 
 func _quiet() -> void:
-	Game.hud.goal = ""
 	Game.hud.goal_at = null
 	Game.hud.prompt = ""
 	Game.hud.hush()
 
 
-func _goal(text: String, where: Variant = null) -> void:
-	Game.hud.goal = text
-	Game.hud.goal_at = where
+## Where the story leads next. A small light shows it; nothing is spelled out.
+func _goal(where: Vector3) -> void: Game.hud.goal_at = where
 
 
 # --- who is being played ------------------------------------------------------------------
 func _be_the_boy() -> void:
 	var p := Game.player
-	p.model.dye = Folk.LOOKS.boy.dye
 	var b := Game.new_profile()
 	b.skills = {}
 	b.slots = ["", ""]
 	b.equip.erase("weapon2")
 	b.equip.weapon1.model = "stick"
 	b.equip.weapon1.base = {"damage": BOY_HIT.x}
-	b.equip.chest.model = Folk.LOOKS.boy.model
+	b.equip.chest.merge({"model": Folk.LOOKS.boy.model, "look": "boy"}, true)
 	b.story = chapter
 	Game.lend(b)
 	Folk.dress(p.model, "boy")
 	Game.hud.bare = true
 	growth = 0.0
-	_steps = 0
 	_strengthen(0.0)
 
 
 func _be_the_hero() -> void:
 	var p := Game.player
-	p.model.dye = Color(1, 1, 1, 0)
 	p.model.scale = Vector3.ONE
 	_light.light_energy = 0.0
 	Game.hud.bare = false
@@ -139,24 +140,27 @@ func _be_the_hero() -> void:
 	p.style = 0.0
 
 
-## The ember's strength in him: harder blows, a little taller, and light.
+## The ember's strength in him: harder blows, and a little taller.
 func _strengthen(k: float) -> void:
 	growth = clampf(k, growth, 1.0)
 	Game.stats.damage = lerpf(BOY_HIT.x, BOY_HIT.y, pow(growth, 1.3))
 	Game.player.model.scale = Vector3.ONE * Folk.LOOKS.boy.size * lerpf(1.0, 1.16, growth)
-	if int(growth * 3.0) > _steps and _steps < 3:
-		_steps = int(growth * 3.0)
-		var p := Game.player
-		p.model.rim = Color(0.5, 0.36, 0.22).lerp(Color(1.6, 0.6, 0.15), _steps / 3.0)
-		p.model.set_tint(Color.WHITE)
-		for part: String in Folk.LOOKS.boy.off: p.model.strip(part)
-		p.model.equip("stick", false, Color.WHITE, Color(1.0, 0.42, 0.1) * _steps)
-		p.heal(Game.stats.hp * 0.35, false)
-		Game.fx.ring(p.global_position, 3.0 + _steps, Color(1.0, 0.55, 0.2), 0.6)
-		Game.fx.burst(p.global_position + Vector3.UP, Color(1.0, 0.5, 0.15), 20, 5.0, 1.4, 0.7, Vector3.UP, 70.0, -3.0)
-		Sfx.play("ignite", -8.0, 0.0, 0.9 + _steps * 0.15)
-		Game.camera.shake(0.3)
-		Game.vibrate(30)
+
+
+## The ember is brighter by a step: it swells and is heard, and some of its light goes into him.
+func _kindle(k: float) -> void:
+	_strengthen(k)
+	var p := Game.player
+	if main.world is Cave: main.world.flare = 1.0
+	Sfx.play("kindle", -1.0, 0.0, lerpf(0.8, 1.6, growth))
+	Game.fx.ring(Vector3(Cave.EMBER.x, 0.1, Cave.EMBER.z + 1.0), lerpf(4.0, 12.0, growth), Color(1.0, 0.55, 0.2), 0.8)
+	p.model.rim = Color(0.5, 0.36, 0.22).lerp(Color(1.6, 0.6, 0.15), growth)
+	p.model.set_tint(Color.WHITE)
+	for part: String in Folk.LOOKS.boy.off: p.model.strip(part)
+	p.model.equip("stick", false, Color.WHITE, Color(1.0, 0.42, 0.1) * growth * 3.0)
+	p.heal(Game.stats.hp * 0.12, false)
+	Game.fx.burst(p.global_position + Vector3.UP, Color(1.0, 0.5, 0.15), 10, 4.0, 1.2, 0.6, Vector3.UP, 70.0, -3.0)
+	Game.vibrate(30)
 
 
 # --- telling --------------------------------------------------------------------------------
@@ -271,11 +275,9 @@ func _play_village() -> void:
 	var told := [false]
 	w.add_interactable(farmer.position, "Talk", func() -> void: _gossip(farmer, "after" if told[0] else "smith"))
 	w.add_interactable(child.position, "Talk", func() -> void: _gossip(child, "child"))
-	_goal("Look around the village", WELL)
-	Game.hud.tip(Story.how("move"), 12.0)
+	_goal(WELL)
 	await _near(WELL, 14.0)
 	Game.hud.say(mother, Story.OVERHEARD[0])
-	_goal("Hear what is wrong", WELL)
 	var joined := [false]
 	var join := w.add_interactable(WELL + Vector3(0, 0, 1.0), "Join the talk", func() -> void: joined[0] = true, 3.6)
 	await _wait(1.8)
@@ -291,8 +293,7 @@ func _play_village() -> void:
 	told[0] = true
 	Game.player.calm = false
 	await _resume()
-	_goal("Take the mountain path", Homeland.PATH_WEST)
-	Game.hud.tip(Story.how("swing"), 7.0)
+	_goal(Homeland.PATH_WEST)
 	await _near(Homeland.PATH_WEST, 9.0)
 	_go("mountain")
 
@@ -303,32 +304,60 @@ func _build_mountain() -> void:
 	main.stage(w)
 	w.build()
 	_place(w.spawn, w.along(0.12))
-	var tips := ["swing", "dodge", "heavy", ""]
-	for i in Mountain.NESTS.size(): _nests.append([w.along(Mountain.NESTS[i]), tips[i]])
-	var b := w.along(Mountain.BASKET) + Vector3(1.6, 0, 0)
-	var basket := Art.node("basket")
+	for share in Mountain.NESTS: _nests.append(w.along(share))
+	_spill(w)
+
+
+## The girl's basket, tipped over just short of the cave, in a shaft of sun. What was in it lies before it, toward whoever comes up the path.
+func _spill(w: Mountain) -> void:
+	var b := w.along(Mountain.BASKET)
+	var on := (Mountain.MOUTH - b).normalized()
+	on.y = 0.0
+	var side := on.cross(Vector3.UP)
+	b += side * 0.7
+	var basket := Art.node("basket", "prop", Color(1.1, 0.85, 0.55))
 	w.add_child(basket)
-	basket.position = w.at(b.x, b.z, 0.2)
-	basket.rotation = Vector3(0, 0.6, 1.25)
-	basket.scale = Vector3.ONE * 1.5
-	for i in 5: w.add_child(_spilled(w, b + Vector3(sin(i * 2.4), 0, cos(i * 2.4)) * (0.5 + 0.16 * i)))
+	basket.position = w.at(b.x, b.z, 0.66)
+	basket.rotation = Vector3(1.2, atan2(-on.x, -on.z) + 0.35, 0)
+	basket.scale = Vector3.ONE * 2.9
+	for i in 11:
+		var p := b - on * (0.9 + i * 0.26) + side * sin(i * 2.4) * (0.35 + i * 0.1)
+		w.add_child(_spilled(w, p))
+	var beam := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(3.4, 9.0)
+	q.center_offset = Vector3(0, 4.5, 0)
+	beam.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/sunbeam.gdshader")
+	beam.material_override = m
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = w.at(b.x, b.z)
+	w.add_child(beam)
+	var sun := OmniLight3D.new()
+	sun.light_color = Color(1.0, 0.8, 0.48)
+	sun.light_energy = 1.6
+	sun.omni_range = 7.0
+	sun.position = w.at(b.x, b.z, 2.4)
+	w.add_child(sun)
 
 
 func _spilled(w: Mountain, p: Vector3) -> Node3D:
 	var m := Art.node("mushrooms")
 	m.position = w.at(p.x, p.z)
 	m.rotation = Vector3(0.5, p.x * 9.0, 0.3)
-	m.scale = Vector3.ONE * 0.8
+	m.scale = Vector3.ONE * 1.15
 	return m
 
 
 func _play_mountain() -> void:
 	var w: Mountain = main.world
-	_goal("Follow the path up the mountain", w.along(0.2))
-	await _near(w.along(Mountain.BASKET), 5.0)
+	_goal(w.along(0.2))
+	await _near(w.along(Mountain.BASKET), 7.0)
+	_basket_seen = true
 	Game.hud.say(Game.player, Story.BASKET, 4.0)
 	Sfx.play("howl", -9.0)
-	_goal("Find the girl", Mountain.MOUTH)
+	_goal(Mountain.MOUTH)
 	await _near(Mountain.MOUTH, 5.6)
 	Sfx.play("growl", -4.0)
 	_go("cave")
@@ -337,7 +366,7 @@ func _play_mountain() -> void:
 ## Small animals along the path: they come up as the boy does, and are forgotten once he has passed.
 func _tick_mountain() -> void:
 	var w: Mountain = main.world
-	if Game.hud.goal_at != null and Game.hud.goal != "Find the girl":
+	if Game.hud.goal_at != null and not _basket_seen:
 		var best := 0
 		var bd := 1e9
 		for i in range(0, w._pts.size(), 4):
@@ -347,15 +376,14 @@ func _tick_mountain() -> void:
 				best = i
 		Game.hud.goal_at = w._pts[mini(best + 26, w._pts.size() - 24)]
 	for i in range(_nests.size() - 1, -1, -1):
-		if _flat(_nests[i][0]) > 21.0: continue
-		var n: Array = _nests.pop_at(i)
+		if _flat(_nests[i]) > 21.0: continue
+		var n: Vector3 = _nests.pop_at(i)
 		for k in 3:
 			var b := Beast.make("rat")
 			w.add_child(b)
-			var p: Vector3 = n[0] + Vector3(sin(k * 2.1), 0, cos(k * 2.1)) * 2.0
+			var p := n + Vector3(sin(k * 2.1), 0, cos(k * 2.1)) * 2.0
 			b.global_position = w.at(p.x, p.z, 0.1)
 			b._home = b.global_position
-		if n[1] != "": Game.hud.tip(Story.how(n[1]), 8.0)
 	for f in Game.foes.duplicate():
 		if _flat(f.global_position) > 34.0: f.queue_free()
 
@@ -367,11 +395,9 @@ func _build_cave() -> void:
 	w.build()
 	_place(w.spawn, Cave.MIDDLE)
 	_girl = _person("girl", Cave.GIRL, Cave.MIDDLE, "Blocking")
-	for i in 4:
-		var a := i * TAU / 4.0 + 0.5
-		_wolf(Cave.GIRL + Vector3(sin(a) * 5.2, 0, cos(a) * 5.2)).ring_round = Cave.GIRL
-	_pack = 0.0
-	for b in _wolves: _pack += b.max_hp
+	for i in PACK:
+		var a := (i + 0.5) * TAU / PACK
+		_wolf(Cave.GIRL + Vector3(sin(a), 0, cos(a)) * (3.9 if i % 2 else 4.5)).corner(Cave.GIRL)
 
 
 func _wolf(p: Vector3, k := "wolf") -> Beast:
@@ -379,13 +405,17 @@ func _wolf(p: Vector3, k := "wolf") -> Beast:
 	main.world.add_child(b)
 	b.global_position = p + Vector3.UP * 0.05
 	b.reset_physics_interpolation()
-	if k == "wolf": _wolves.append(b)
+	if k == "wolf":
+		_wolves.append(b)
+		b.died.connect(func(_f: Foe) -> void:
+			_slain += 1
+			_kindle(0.5 * _slain / PACK))
 	return b
 
 
 func _play_cave() -> void:
 	var w: Cave = main.world
-	_goal("Find the girl")
+	_goal(Cave.GIRL)
 	await _until(func() -> bool: return Game.player.global_position.z < Cave.THRESHOLD + 3.0)
 	# Only watched: two and a half seconds of it
 	_hold()
@@ -395,25 +425,17 @@ func _play_cave() -> void:
 	Game.hud.say(_girl, "Get away! Get away from me!", 2.4)
 	await _wait(1.7)
 	Game.camera.follow(0.7)
+	await _release()
+	# They have her cornered and pay him no heed. Each turns on him only when he strikes it.
+	await _until(func() -> bool: return _wolves.any(func(b: Variant) -> bool: return not is_instance_valid(b) or b.quarry == Vector3.INF))
 	Sfx.play("howl", -4.0)
 	Sfx.music("music_battle")
-	for b in _wolves:
-		b.ring_round = Vector3.INF
-		b._cd = randf_range(1.2, 2.4)
-	_goal("Drive off the wolves")
-	_fight_t = 0.0
-	await _release()
-	await _until(func() -> bool: return _left() <= 2)
-	for p: Vector3 in [Cave.DEN, Vector3(31.0, 0, 21.5), Vector3(6.0, 0, 24.0)]: _pack += _wolf(p).max_hp
-	Sfx.play("growl", -2.0)
-	if growth < 0.7: Game.hud.say(_girl, "The light in the rock... it's getting brighter!", 4.0)
+	await _until(func() -> bool: return _left() <= PACK - 3)
+	Game.hud.say(_girl, "The light in the rock... it's getting brighter!", 4.0)
 	await _until(func() -> bool: return _left() == 0)
-	_strengthen(1.0)
-	_fight_t = -1.0
 	Sfx.music("")
 	await _wait(1.2)
 	_girl.loop("Idle")
-	_goal("Go to her", Cave.GIRL)
 	await _near(Cave.GIRL, 3.6)
 	await _until(func() -> bool: return Game.player.is_on_floor() and Game.player.state == Player.S.MOVE)
 	await _converse(Story.RESCUE, {Story.GIRL: _girl}, Cave.GIRL + Vector3(5.2, 2.3, 3.6), Cave.GIRL + Vector3(-0.2, 1.1, 1.4), func(i: int) -> void:
@@ -422,12 +444,9 @@ func _play_cave() -> void:
 		Sfx.play("roar", 0.0, 0.0, 1.25)
 		Game.camera.shake(0.5))
 	_quiet()
-	await _great_wolf(w)
+	await _great_wolf()
 	await _ember_wakes(w)
-	Game.hud.bosses.clear()
-	await _wait(1.6)
 	_girl.loop("Idle")
-	await _until(func() -> bool: return Game.player.is_on_floor() and Game.player.state == Player.S.MOVE)
 	await _converse(Story.AFTER, {Story.GIRL: _girl}, _side_of(_girl.global_position, Game.player.global_position), (_girl.global_position + Game.player.global_position) * 0.5 + Vector3.UP * 1.6, Callable(), 0.0)
 	_rise()
 
@@ -446,13 +465,12 @@ func _side_of(a: Vector3, b: Vector3) -> Vector3:
 	return mid + out * clampf(d.length() * 0.75, 5.0, 11.0) + Vector3.UP * 2.6
 
 
-## It comes out of the dark, and he goes down. He gets up again.
-func _great_wolf(w: Cave) -> void:
+## It comes out of the dark, and he goes down. He gets up again, and kills it: the closer it is to death, the brighter the ember.
+func _great_wolf() -> void:
 	var p := Game.player
 	var from := p.global_position + Vector3(-3.5, 0, 15.0)
 	var a := _wolf(from, "alpha")
 	a.held = true
-	a.least = a.max_hp * 0.16
 	a._face = a._yaw_to(p.global_position)
 	a.model.rotation.y = a._face
 	a.model.play("Pounce", 1.35, 0.0, 0.2)
@@ -473,7 +491,6 @@ func _great_wolf(w: Cave) -> void:
 	p.hp = Game.stats.hp * 0.06
 	p.face = a._yaw_to(p.global_position)
 	p.knock_down(Vector3(5.0, 0, -7.0), 1.3, 0.6)
-	_strengthen(1.0)
 	await _wait(0.5)
 	a.model.play("Howl", 1.3)
 	Sfx.play("howl", -3.0, 0.0, 0.55)
@@ -484,30 +501,34 @@ func _great_wolf(w: Cave) -> void:
 	Sfx.music("music_battle")
 	a.held = false
 	a._cd = 0.6
+	_alpha = a
 	Game.hud.bosses.assign([a])
 	_quiet()
 	await _release()
-	Game.hud.tip(Story.how("guard"), 7.0)
-	var t := 0.0
 	_downs = 0
-	while t < 45.0:
-		await get_tree().process_frame
-		if not get_tree().paused: t += get_process_delta_time()
-		if t > 9.0 and (a.hp <= a.max_hp * 0.4 or t > 26.0 and _downs > 0) and p.state != Player.S.SCRIPTED: break
-	w.glow = 1.0
+	await a.died
+	Game.hitstop(0.3)
+	Game.camera.kick(8.0)
+	Game.camera.shake(1.0)
+	Game.vibrate(80)
+	_alpha = null
+	_kindle(1.0)
+	Sfx.music("")
+	await _wait(1.3)
+	Game.hud.bosses.clear()
 
 
-## The ember tears loose, hangs over him, and ends it.
+## With the great wolf dead the ember is wide awake. It tears loose from its rock and comes to him.
 func _ember_wakes(w: Cave) -> void:
 	var p := Game.player
-	var a: Beast = Game.hud.bosses[0]
-	a._goto(Foe.S.CHASE)
-	a.held = true
-	a.model.loop("Cower", 1.2, 0.3)
+	await _until(func() -> bool: return p.is_on_floor() and p.state == Player.S.MOVE)
+	_hold()
+	p.face = atan2(Cave.EMBER.x - p.global_position.x, Cave.EMBER.z - p.global_position.z)
+	Game.camera.show_from(_side_of(Cave.EMBER, p.global_position), (Cave.EMBER + p.global_position) * 0.5 + Vector3.UP * 1.4, 0.7)
+	await _wait(0.8)
 	ember = w.ember
 	Sfx.play("ignite")
 	Sfx.play("break")
-	Sfx.music("")
 	Game.camera.shake(1.0)
 	Game.fx.explosion(Cave.EMBER, 5.0)
 	Game.fx.burst(Cave.EMBER, Color(0.6, 0.5, 0.45), 26, 12.0, 1.6, 0.9, Vector3(0, 0.6, 1), 60.0, 14.0)
@@ -516,37 +537,13 @@ func _ember_wakes(w: Cave) -> void:
 	var fly := create_tween()
 	fly.tween_method(func(k: float) -> void:
 		ember.global_position = from.lerp(p.global_position + HOVER, k) + Vector3.UP * sin(k * PI) * 3.0
-		_sparks(ember.global_position), 0.0, 1.0, 1.1).set_trans(Tween.TRANS_SINE)
+		_sparks(ember.global_position), 0.0, 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 	await fly.finished
 	_hovers = true
 	p.heal(Game.stats.hp, false)
 	Game.fx.ring(p.global_position, 6.0, Color(1.0, 0.6, 0.25), 0.8)
-	await _wait(1.5)
-	_hovers = false
-	if not is_instance_valid(a): return
-	from = ember.global_position
-	Game.camera.kick(8.0)
-	Sfx.play("perfect_dodge", -2.0, 0.0, 1.3)
-	var dive := create_tween()
-	dive.tween_method(func(k: float) -> void:
-		ember.global_position = from.lerp(a.global_position + Vector3.UP * 1.2, k * k)
-		_sparks(ember.global_position), 0.0, 1.0, 0.34)
-	await dive.finished
-	a.least = 0.0
-	a.model.flash(Color(1, 0.8, 0.5, 1.0), 0.3)
-	Game.fx.explosion(a.global_position, 8.0)
-	Game.fx.explosion(a.global_position + Vector3.UP * 1.5, 4.0, Color(1.0, 0.75, 0.35))
-	Sfx.play("explode", 2.0)
-	Game.camera.shake(1.0)
-	Game.vibrate(80)
-	Game.hitstop(0.22)
-	a._hurt(a.max_hp * 2.0)
-	await _wait(0.5)
-	from = ember.global_position
-	var back := create_tween()
-	back.tween_method(func(k: float) -> void: ember.global_position = from.lerp(p.global_position + HOVER, k), 0.0, 1.0, 1.0).set_trans(Tween.TRANS_SINE)
-	await back.finished
-	_hovers = true
+	Sfx.play("kindle", 0.0, 0.0, 1.0)
+	await _wait(1.0)
 
 
 func _sparks(p: Vector3) -> void:
@@ -681,7 +678,7 @@ func _build_hunt() -> void:
 func _play_hunt() -> void:
 	var w: Camp = main.world
 	Game.hud.banner("THE PRINCE", Color(1.0, 0.82, 0.55), "Their son, three weeks into a hunt", 4.0)
-	_goal("Go back to camp", Camp.FIRE)
+	_goal(Camp.FIRE)
 	await _wait(4.1)
 	if _flat(Camp.FIRE) > 8.0: Game.hud.say(Game.player, Story.HUNT, 4.0)
 	await _near(Camp.FIRE, 6.0)
@@ -707,7 +704,7 @@ func _play_hunt() -> void:
 	Game.camera.follow(0.8)
 	await _release()
 	Game.hud.say(p, Story.BLAST, 3.5)
-	_goal("Get home", w.at(Camp.ROAD.x, Camp.ROAD.z))
+	_goal(w.at(Camp.ROAD.x, Camp.ROAD.z))
 	await _near(Camp.ROAD, 7.0)
 	_go("prince")
 
@@ -789,7 +786,7 @@ func _play_prince() -> void:
 	Game.camera.follow(1.1)
 	await _release()
 	Game.hud.banner("THE ROAD HOME", Color(1.0, 0.82, 0.55), "A day's journey, without rest", 4.0)
-	_goal("Go home", Homeland.GATE)
+	_goal(Homeland.GATE)
 	for x: float in [-2.6, 1.9]: _diggers.append(_person("townsman" if x < 0.0 else "farmer", Homeland.RUBBLE + Vector3(x, 0, 5.0), Homeland.RUBBLE + Vector3(x * 0.6, 0, 0)))
 	_diggers[0].equip("")
 	var captain := _person("captain", STAND + Vector3(-1.2, 0, 0.4), STAND + Vector3(0, 0, 20), "Idle_Combat")
@@ -800,14 +797,14 @@ func _play_prince() -> void:
 	await _until(func() -> bool: return Game.player.global_position.z < 96.0)
 	Game.hud.say(Game.player, Story.HOMEWARD[1], 4.0)
 	await _until(func() -> bool: return Game.player.global_position.z < Homeland.GATE.z + 2.0)      # at the marker, not past it
-	_goal("Find someone alive", STAND)
+	_goal(STAND)
 	await _until(func() -> bool: return Game.player.global_position.z < 46.0)
 	Game.hud.say(Game.player, Story.HEADING, 4.5)
 	var spoken := [false]
 	await _until(func() -> bool: return _groups.size() < 2 and Game.foes.is_empty())
 	w.add_interactable(STAND + Vector3(0, 0, 1.6), "Talk", func() -> void: spoken[0] = true, 4.2)
 	Game.hud.say(captain, "Over here!", 3.0)
-	_goal("Speak with them", STAND)
+	_goal(STAND)
 	await _until(func() -> bool: return spoken[0])
 	w.interactables.clear()
 	captain.loop("Idle")
@@ -817,7 +814,7 @@ func _play_prince() -> void:
 	captain.loop("Idle_Combat")
 	hunter.loop("Idle_Combat")
 	var door := Homeland.DOOR + Vector3(0, 0, 4.4)
-	_goal("Enter the castle", door)
+	_goal(door)
 	var called := [false]
 	var inside := [false]
 	w.add_interactable(door, "Enter the castle", func() -> void: inside[0] = true, 4.0)
@@ -856,11 +853,12 @@ func _process(dt: float) -> void:
 		"mountain": _tick_mountain()
 		"prince": if main.world is Homeland and main.world.fallen: _tick_prince(dt)
 		"cave":
-			if _fight_t >= 0.0:
-				_fight_t += dt
-				var hp := 0.0
-				for b: Variant in _wolves: hp += maxf(b.hp, 0.0) if is_instance_valid(b) else 0.0
-				_strengthen(minf(_fight_t * 0.008 + 0.95 * (1.0 - hp / _pack), 0.98))
+			if is_instance_valid(_alpha) and _alpha.alive:
+				var hurt := 1.0 - _alpha.hp / _alpha.max_hp
+				_strengthen(0.5 + 0.5 * hurt)
+				if int(hurt * BITES) > _bites:
+					_bites = int(hurt * BITES)
+					_kindle(growth)
 			if main.world is Cave:
 				main.world.glow = move_toward(main.world.glow, growth, dt * 0.5)
 				_light.light_energy = growth * 2.4

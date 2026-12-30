@@ -126,7 +126,10 @@ func refresh_gear() -> void:
 	_gear_key = key
 	var clip := model.anim.current_animation if model.anim else "Idle"
 	model.rim = Color(0.5, 0.36, 0.22)
+	var look: Dictionary = Folk.LOOKS.get(ch.get("look", ""), {})       # clothes of the story, until other armour is put on
+	model.dye = look.get("dye", Color(1, 1, 1, 0))
 	model.setup(ch.get("model", "Knight"))
+	for part: String in look.get("off", []): model.strip(part)
 	if not helm.is_empty() and helm.rarity >= Loot.RARE:
 		model.set_tint(Color.WHITE.lerp(Loot.COLORS[helm.rarity], 0.45), "helmet")
 	if not ch.is_empty() and ch.rarity >= Loot.MAGIC:

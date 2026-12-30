@@ -6,11 +6,14 @@ const EMBER := Vector3(18, 1.75, 5.2)          ## asleep in its rock
 const GIRL := Vector3(18, 0, 11.5)
 const MIDDLE := Vector3(18, 0, 20)
 const DEN := Vector3(4.5, 0, 11)             ## where the great wolf waits
+const FAINT := 6.0                            ## how far its light reaches asleep, and awake
+const FULL := 30.0
 const THRESHOLD := 34.0                       ## the tunnel opens into the chamber here (z)
 
 var spawn := Vector3(18, 0, 57)
 var ember: Node3D
 var glow := 0.0                               ## 0 to 1: how far the ember has woken
+var flare := 0.0                              ## jumps to 1 when it gets brighter, and dies away
 var _coal: ShaderMaterial
 var _light := OmniLight3D.new()
 var _fill := OmniLight3D.new()
@@ -58,7 +61,6 @@ func build() -> void:
 	_light.light_color = Color(1.0, 0.46, 0.16)
 	ember.add_child(_light)
 	_fill.light_color = Color(1.0, 0.5, 0.22)          # what it throws across the whole chamber
-	_fill.omni_range = 34.0
 	_fill.omni_attenuation = 0.7
 	_fill.light_specular = 0.2
 	_fill.position = Vector3(18, 7, 12)
@@ -79,10 +81,12 @@ func _beat(dt: float) -> void:
 	if ember == null: return
 	var t := Time.get_ticks_msec() * 0.001
 	var pulse := 0.9 + 0.1 * sin(t * lerpf(1.6, 5.0, glow))
-	_coal.set_shader_parameter("life", glow)
-	_light.light_energy = lerpf(3.2, 6.5, glow) * pulse
-	_light.omni_range = lerpf(9.5, 17.0, glow)
-	_fill.light_energy = glow * 1.9 * pulse
+	flare = move_toward(flare, 0.0, dt * 1.4)
+	_coal.set_shader_parameter("life", minf(glow + flare * 0.5, 1.4))
+	_light.light_energy = lerpf(2.6, 6.5, glow) * pulse + flare * 3.0
+	_light.omni_range = lerpf(FAINT, FULL, glow) + flare * 2.0       # its reach grows evenly with it
+	_fill.omni_range = lerpf(FAINT, FULL, glow) + 6.0
+	_fill.light_energy = glow * 1.9 * pulse + flare * 0.35
 	_fill.visible = glow > 0.02
 	ember.rotation.y += dt * lerpf(0.2, 1.6, glow)
 

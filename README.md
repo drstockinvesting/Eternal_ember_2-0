@@ -10,15 +10,15 @@ Android first; the same project exports to iOS, macOS, Windows, Linux and web.
 A new hero starts with the story, about 3 to 6 minutes, played almost entirely by hand:
 
 1. **The village.** A boy hears that a girl has not come back from picking mushrooms on the mountain, and goes to look.
-2. **The mountain path.** Small animals along the way teach the controls.
-3. **The cave.** Wolves have her surrounded. An ember glows in the rock behind them; as it brightens his blows grow from 4 to 46. The great wolf knocks him down, he gets up, and the ember breaks free and ends it.
+2. **The mountain path.** Small animals along the way to practise on, and the girl's spilled basket in a shaft of sun just before the cave.
+3. **The cave.** Seven wolves stand round her, facing her; each turns on him only when he strikes it. An ember glows in the rock behind them. Every wolf slain widens its light a step, with a sound, up to half; the other half comes as the great wolf loses health. His blows grow with it from 2 to 23. The great wolf knocks him down, he gets up and kills it, and the ember breaks free and follows him.
 4. **The kingdom rises.** Three pictures in under 10 seconds, a tap moves on.
-5. **The hunt.** Their son, weeks away from home, sees an explosion at the top of the tower from across the valley. Nothing shows who caused it.
+5. **The hunt.** Their son, weeks away from home and in brown hunting leathers (which he wears until he puts on armour found in the tower), sees an explosion at the top of the tower from across the valley. Nothing shows who caused it.
 6. **The prince.** A day's journey later the castle comes into view and the camera climbs the whole height of its tower (the castle is about 145 m high to its tallest spires, the tower about 295 m; both are drawn in `tools/bake_story.gd`). He finds the fortress overrun and fights up the street. The last defenders are digging toward the royal quarters, where the queen was resting, and saw the king race up the tower. He enters the castle to find his father, and arrives at the Hearth.
 
-Nobody can die in it. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
+Nobody can die in it. Nothing on the screen explains what to do: a small light marks where the story leads, and the controls are under "How to fight" in the menus. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
 Settings has "Replay the intro" once the opening is over (at the title or the Hearth, not on a floor). A fresh hero plays it while the real one is set aside, so the save is not touched; it ends at the Hearth, or leave it from the pause menu.
-Words, helpers and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
+Words and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
 
 ## The loop
 

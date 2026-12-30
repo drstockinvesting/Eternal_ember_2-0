@@ -10,6 +10,7 @@ const LOOKS := {
 	"woodcutter": {"model": "Barbarian", "off": ["helmet", "cape"], "weapon": "axe_1handed", "size": 1.02},
 	"farmer": {"model": "Rogue_Hooded", "off": ["cape"], "dye": Color(0.85, 0.7, 0.42, 0.85), "size": 0.96},
 	"child": {"model": "Mage", "hair": Color(0.45, 0.42, 0.34), "off": ["helmet", "cape"], "dye": Color(0.6, 0.86, 0.36, 0.88), "size": 0.62},
+	"prince": {"model": "Rogue_Hooded", "off": ["cape"], "dye": Color(1.1, 0.62, 0.3, 0.92)},
 	"captain": {"model": "Knight", "off": [], "weapon": "sword_1handed", "left": "Skeleton_Shield_Large_A", "size": 1.04},
 	"hunter": {"model": "Rogue_Hooded", "off": [], "weapon": "Skeleton_Crossbow", "size": 0.98},
 	"townsman": {"model": "Barbarian", "hair": Color(0.28, 0.26, 0.24), "off": ["helmet", "cape"], "dye": Color(0.6, 0.6, 0.72, 0.7), "weapon": "axe_2handed", "size": 1.0},

@@ -48,3 +48,9 @@ save("howl", [sum(p[i] if i < len(p) else 0.0 for p in parts) for i in range(max
 g = voice(1.1, [(0, 62), (.5, 74), (1.1, 55)], [(0, 0), (.12, 1), (.8, .8), (1.1, 0)], [(1, 1), (2, .8), (3, .6), (5, .4), (7, .25)], .05, .9)
 save("growl", low([v * (.55 + .45 * math.copysign(1, math.sin(2 * math.pi * 27 * i / SR))) for i, v in enumerate(g)], 700), .6)
 save("yelp", voice(.32, [(0, 620), (.06, 1050), (.32, 430)], [(0, 0), (.02, 1), (.12, .7), (.32, 0)], [(1, 1), (2, .5), (3, .3)], .01, .08), .5)
+
+# The ember brightening: a breath of fire under a struck bell. Played higher the brighter it is (opening.gd).
+n = int(SR * 1.5)
+air = low(low([random.uniform(-1, 1) for _ in range(n)], 900), 900)
+bell = [sum(a * math.exp(-t * d) * math.sin(2 * math.pi * f * t) for f, a, d in [(392, 1, 2.6), (393.6, .6, 2.4), (588, .55, 3.2), (784, .4, 4.2), (1176, .16, 6)]) * min(1, t / .03) for t in (i / SR for i in range(n))]
+save("kindle", [(bell[i] * .6 + air[i] * 4.5 * curve([(0, 0), (.22, 1), (.6, .35), (1.5, 0)], i / SR)) * min(1, (n - i) / (SR * .1)) for i in range(n)], .6)

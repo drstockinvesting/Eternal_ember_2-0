@@ -62,7 +62,7 @@ const DIGGING := "Go on, my prince! We'll get through to her."
 ## Animals. Same fields as Foes.MOBS; "shy" ones never attack.
 const BEASTS := {
 	"rat": {"name": "Rock Rat", "model": "Rat", "hp": 7.0, "dmg": 0.0, "speed": 4.4, "poise": 4.0, "embers": 0, "scale": 0.5, "shy": true, "attacks": []},
-	"wolf": {"name": "Wolf", "model": "Wolf", "hp": 26.0, "dmg": 5.0, "speed": 5.6, "poise": 14.0, "embers": 0, "scale": 1.0, "tint": Color(1.7, 1.62, 1.55),
+	"wolf": {"name": "Wolf", "model": "Wolf", "hp": 26.0, "dmg": 2.5, "speed": 5.6, "poise": 14.0, "embers": 0, "scale": 1.0, "tint": Color(1.7, 1.62, 1.55),
 		"attacks": [
 			{"id": "bite", "anim": "Bite", "hit": [0.4], "wind": 0.62, "reach": 2.3, "lunge": 1.8},
 			{"id": "pounce", "anim": "Pounce", "hit": [0.72], "wind": 0.85, "max": 7.0, "min": 3.2, "lunge": 5.5, "dmg": 1.2}]},
@@ -79,15 +79,3 @@ static func pending(p: Dictionary) -> bool: return p.get("story", DONE) != DONE
 
 ## What the title screen calls the place a hero has got to in it.
 static func place(p: Dictionary) -> String: return PLACES.get(p.get("story", ""), "")
-
-
-## How to do a thing: [with a keyboard, on a touchscreen, on a gamepad].
-const HOW := {
-	"move": ["Move with W A S D. Look around with the mouse.", "Drag on the left side of the screen to move, on the right side to look around.", "Move with the left stick, look around with the right one."],
-	"swing": ["Click, or press J, to swing. Keep going and the blows run together.", "Tap the big sword to swing. Keep tapping and the blows run together.", "X swings. Keep going and the blows run together."],
-	"dodge": ["Shift rolls out of the way.", "The double arrow rolls out of the way.", "B rolls out of the way."],
-	"heavy": ["Right-click, or K, for a heavy blow. Hold it to throw them into the air.", "The broad blade is a heavy blow. Hold it to throw them into the air.", "Y is a heavy blow. Hold it to throw them into the air."],
-	"guard": ["Hold Ctrl to guard. Raise it just as they strike and they reel.", "Hold the shield to guard. Raise it just as they strike and they reel.", "Hold LB to guard. Raise it just as they strike and they reel."]}
-
-
-static func how(what: String) -> String: return HOW[what][1 if Controls.touch else 2 if Controls.pad else 0]

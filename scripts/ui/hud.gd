@@ -5,8 +5,7 @@ extends Control
 const MAX_NUMBERS := 40
 var bosses: Array[Foe] = []
 var prompt := ""
-var goal := ""                 ## what the story asks for next
-var goal_at: Variant = null    ## where: a Vector3, or null
+var goal_at: Variant = null    ## where the story leads next: a Vector3, or null
 var bare := false              ## nothing but health and stamina: no skills, flasks, embers or rank
 var _said: Array = []          # {node, t, a, d}: words over somebody's head
 var _nums: Array = []
@@ -206,7 +205,6 @@ func _draw() -> void:
 	_draw_toasts()
 	if bosses.any(func(b: Variant) -> bool: return is_instance_valid(b) and b.alive): _draw_boss()
 	elif Game.main.world is Dungeon: _draw_hazard(p, Game.main.world)
-	elif goal != "": _draw_goal()
 	if not _banner.is_empty(): _draw_banner()
 	if not _tip.is_empty(): _draw_tip()
 	if prompt != "": _draw_prompt()
@@ -399,14 +397,6 @@ func _draw_hazard(p: Player, d: Dungeon) -> void:
 		if z.meter < 0.0 or not z.holds(p.global_position): continue
 		_bar(Rect2(size.x * 0.5 - 90, by, 180, 7), z.meter, Hazards.EFFECTS[z.kind].color)
 		by += 13
-
-
-func _draw_goal() -> void:
-	var y := _m.y + 40.0
-	var w := Ui.face.get_string_size(goal, 0, -1, 21).x
-	var c := Vector2(size.x * 0.5 - w * 0.5 - 18.0, y - 7.0)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -7), c + Vector2(7, 0), c + Vector2(0, 7), c + Vector2(-7, 0)]), Ui.EMBER)
-	_txt(Ui.face, Vector2(size.x * 0.5, y), goal, 21, Color(1.0, 0.92, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## A small light over the place to go, or at the edge of the screen on the side it lies.

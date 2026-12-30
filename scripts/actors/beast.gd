@@ -2,10 +2,11 @@ class_name Beast
 extends Foe
 ## An animal (Story.BEASTS). Fights like any foe, on four legs. Shy ones only keep out of reach.
 
-var least := 0.0              ## health it cannot be brought below, for a fight that must end another way
 var held := false             ## stands where it is and does nothing: the story has it
-var ring_round := Vector3.INF  ## prowls round this point until the fight begins
+var quarry := Vector3.INF     ## what it has cornered: it keeps its place and has eyes for nothing else until it is struck
 var _bolt_t := 0.0
+var _post := Vector3.ZERO      # its place in the ring
+var _snap_t := 0.0
 var _home := Vector3.ZERO
 
 
@@ -33,8 +34,8 @@ func _chase(dt: float) -> void:
 	if held:
 		_vel = Vector3.ZERO
 		return
-	if ring_round != Vector3.INF:
-		_prowl(dt)
+	if quarry != Vector3.INF:
+		_menace(dt)
 		return
 	if not _shy():
 		super(dt)
@@ -57,18 +58,35 @@ func _chase(dt: float) -> void:
 		model.loop("Idle", 1.6)
 
 
-## Circles its quarry, head low.
-func _prowl(dt: float) -> void:
-	var out := global_position - ring_round
-	out.y = 0.0
-	var way := out.normalized().cross(Vector3.UP) * _strafe
-	_vel = _vel.move_toward((way - out.normalized() * clampf(out.length() - 5.0, -1.0, 1.0)) * 1.7, 12.0 * dt)
-	_face = atan2(_vel.x, _vel.z) if _vel.length() > 0.3 else _yaw_to(ring_round)
-	model.loop("Walking_A", 1.0)
+## Takes its place in a ring round somebody.
+func corner(p: Vector3) -> void:
+	quarry = p
+	_post = global_position
+	_snap_t = randf_range(0.6, 4.0)
+	_face = _yaw_to(p)
+	model.rotation.y = _face
 
 
-func _hurt(d: float) -> void:
-	super(minf(d, maxf(hp - least, 0.0)) if least > 0.0 else d)
+## Crouched to spring, snapping at what it has cornered.
+func _menace(dt: float) -> void:
+	var back := _post - global_position
+	back.y = 0.0
+	_vel = _vel.move_toward(back * 2.0 if back.length() > 0.2 else Vector3.ZERO, 12.0 * dt)
+	_face = _yaw_to(quarry)
+	_snap_t -= dt
+	if _snap_t <= 0.0:
+		_snap_t = randf_range(2.6, 5.5)
+		model.play("Bite", 1.0, 0.15)
+		Sfx.play_at("growl", global_position, -11.0, 0.15, 1.25)
+	elif model.anim.current_animation != "Bite": model.loop("Idle_Combat", 1.2)
+
+
+## Only now does it turn on whoever struck it.
+func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
+	if quarry != Vector3.INF:
+		quarry = Vector3.INF
+		_cd = randf_range(0.7, 1.2)
+	return super(dmg, crit, o)
 
 
 func _die() -> void:

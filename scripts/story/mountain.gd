@@ -8,7 +8,7 @@ const WAY: Array[Vector3] = [Vector3(0, 0, 40), Vector3(0, 0, 24), Vector3(-6, 1
 const MOUTH := Vector3(12.5, 26, -157)
 ## Where the small animals are, as shares of the way.
 const NESTS: Array[float] = [0.18, 0.33, 0.47, 0.61]
-const BASKET := 0.78                          ## and what the girl dropped
+const BASKET := 0.868                         ## and what the girl dropped, 18 m short of the cave
 
 var _pts: PackedVector3Array = []             # the way, one point a metre
 
@@ -73,14 +73,14 @@ func build() -> void:
 	spawn = along(0.03)
 	var n := _pts.size()
 	for i in range(0, n, 3): keep_clear(_pts[i].x, _pts[i].z, 4.0)
-	# Rail the way in: a hero who falls off the mountain is no use to anybody.
+	# Rail the way in: a hero who falls off the mountain is no use to anybody. The rail stands at the lip: past it he could slide down and not climb back.
 	for i in range(0, n - 4, 4):
 		var a := _pts[i]
 		var b := _pts[i + 4]
 		var mid := (a + b) * 0.5
 		var yaw := atan2(b.x - a.x, b.z - a.z)
 		var out := Vector3(cos(yaw), 0, -sin(yaw))
-		for k: float in [-1.0, 1.0]: box(Vector3(0.5, 14, 5.2), Transform3D(Basis(Vector3.UP, yaw), mid + out * k * 6.6 + Vector3.UP * 3.0), props)
+		for k: float in [-1.0, 1.0]: box(Vector3(0.5, 14, 5.2), Transform3D(Basis(Vector3.UP, yaw), mid + out * k * 5.0 + Vector3.UP * 3.0), props)
 	box(Vector3(16, 14, 1), Transform3D(Basis.IDENTITY, _pts[0] + Vector3(0, 3, 2)), props)
 	_mouth()
 	# Rocks line the outer edge and lean in from the inner one
