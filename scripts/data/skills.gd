@@ -1,6 +1,8 @@
 class_name Skills
 extends RefCounted
-## Active skills (two equipped at a time) and passives. Every level grants one point.
+## Active skills (two equipped at a time) and passives. Every level grants one point, and Ysolde teaches a skill for each.
+## From there on skills get better by being used (Game.train): an active one with every cast, by its cooldown in seconds, so slow ones
+## are not left behind; passives, which are at work all the time, by a little for every foe slain.
 
 const ACTIVE := {
 	"wave": {"name": "Ember Wave", "cd": 5.0, "dmg": 2.2, "icon": "W", "desc": "Hurl a crescent of fire that pierces everything in its path."},
@@ -21,6 +23,11 @@ const PASSIVE := {
 	"fortune": {"name": "Scavenger", "desc": "+10% magic find per rank.", "stat": {"magic_find": 0.1}},
 }
 const MAX_RANK := 5
+const NEED: Array[float] = [150.0, 350.0, 700.0, 1200.0]       ## experience from rank 1 to 2, 2 to 3, and so on
+const KILL_XP := 0.5
+
+
+static func need(rank: int) -> float: return NEED[clampi(rank, 1, NEED.size()) - 1]
 
 
 static func rank_mult(rank: int) -> float:

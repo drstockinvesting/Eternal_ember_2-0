@@ -81,7 +81,7 @@ func _physics_process(dt: float) -> void:
 	if life <= 0.0:
 		if o.get("kind") == "meteor":
 			Game.fx.explosion(global_position, o.radius)
-			Game.camera.shake(0.9)
+			Game.camera.jolt(0.55)
 			Sfx.play("explode", 2.0, 0.05, 0.8)
 			Game.player.area(global_position, o.radius, o.mult, {"id": "meteor", "skill": true, "pz": 120.0, "kbf": 8.0, "up": 8.0, "heavy": true, "burn": true})
 		queue_free()

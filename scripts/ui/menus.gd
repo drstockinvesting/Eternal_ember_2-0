@@ -282,11 +282,14 @@ func _back() -> void:
 	open("title" if Game.main.in_title else "pause")
 
 
+func _percent(x: float) -> String: return "Off" if x <= 0.0 else "%d%%" % roundi(x * 100.0)
+
+
 func _settings() -> void:
 	var v := _hall("Settings", "", func() -> void:
 		Game.save_game()
 		_back(), 900.0, false)
-	for s: Array in [["Camera sensitivity", "sens", 0.3, 2.5], ["Music", "music", 0.0, 1.0], ["Sound effects", "fx", 0.0, 1.0], ["Screen shake", "shake", 0.0, 1.5]]:
+	for s: Array in [["Camera sensitivity", "sens", 0.3, 2.5], ["Music", "music", 0.0, 1.0], ["Sound effects", "fx", 0.0, 1.0], ["Screen shake", "shake", 0.0, 2.0]]:
 		var h := HBoxContainer.new()
 		var l := Ui.heading(s[0], 19, Ui.TEXT)
 		l.custom_minimum_size.x = 250
@@ -296,12 +299,17 @@ func _settings() -> void:
 		sl.max_value = s[3]
 		sl.step = 0.05
 		sl.value = Game.setting(s[1])
+		var n := Ui.label(_percent(sl.value), 18, Ui.DIM, Ui.body)
+		n.custom_minimum_size.x = 70
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		sl.size_flags_horizontal = SIZE_EXPAND_FILL
 		sl.custom_minimum_size.y = 40
 		sl.value_changed.connect(func(x: float) -> void:
 			Game.profile.settings[s[1]] = x
+			n.text = _percent(x)
 			Game.apply_settings())
 		h.add_child(sl)
+		h.add_child(n)
 		v.add_child(h)
 	var g := GridContainer.new()
 	g.columns = 3
@@ -394,7 +402,7 @@ func _hearth() -> void:
 	var v := _hall("The Hearth", "Level %d" % Game.profile.level)
 	var cost := Game.level_cost()
 	var can: bool = Game.profile.embers >= cost
-	v.add_child(Ui.label("Next level: %s Embers. Each level also grants a skill point (%d unspent)." % [Loot.short(cost), Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
+	v.add_child(Ui.label("Next level: %s Embers. Each level also grants a point to learn a skill with (%d unspent)." % [Loot.short(cost), Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
 	var h := HBoxContainer.new()
 	h.size_flags_vertical = SIZE_EXPAND_FILL
 	v.add_child(h)
@@ -452,7 +460,7 @@ func _stat_panel() -> Control:
 
 
 func _skills() -> void:
-	var v := _hall("Skills", _points() + " to spend")
+	var v := _hall("Skills", "%s to learn with. Skills grow with use, passives with every kill." % _points())
 	var sc := ScrollContainer.new()
 	sc.name = "bag_scroll"
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
@@ -494,10 +502,11 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 	t.add_child(Ui.wrap(d.desc + ("  %ds cooldown, %d%% damage." % [d.cd, roundi(d.dmg * Skills.rank_mult(maxi(rank, 1)) * 100)] if active else ""), 17))
 	var b := HBoxContainer.new()
 	v.add_child(b)
-	b.add_child(Ui.button("Learn" if rank == 0 else "Rank up", func() -> void:
-		if Game.rank_skill(id):
+	if rank > 0: b.add_child(_progress(id, rank))
+	else: b.add_child(Ui.button("Learn", func() -> void:
+		if Game.learn_skill(id):
 			Sfx.play("levelup", -4.0)
-			refresh(), Vector2(120, 46), Game.profile.points > 0 and rank < Skills.MAX_RANK))
+			refresh(), Vector2(120, 46), Game.profile.points > 0))
 	if active and rank > 0:
 		for i in 2:
 			var on: bool = Game.profile.slots[i] == id
@@ -508,6 +517,26 @@ func _skill_card(id: String, d: Dictionary, active: bool) -> Control:
 				Game.save_game()
 				refresh(), Vector2(100, 46), not on))
 	return p
+
+
+## Experience toward the next rank.
+func _progress(id: String, rank: int) -> Control:
+	var most := rank >= Skills.MAX_RANK
+	var xp: float = Game.profile.skill_xp.get(id, 0.0)
+	var need := Skills.need(rank)
+	var c := VBoxContainer.new()
+	c.name = "xp"
+	c.size_flags_horizontal = SIZE_EXPAND_FILL
+	c.size_flags_vertical = SIZE_SHRINK_CENTER
+	c.add_theme_constant_override("separation", 2)
+	c.add_child(Ui.label("Mastered" if most else "%d / %d to rank %d" % [int(xp), int(need), rank + 1], 16, Ui.GOLD if most else Ui.DIM))
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(120, 7)
+	bar.draw.connect(func() -> void:
+		bar.draw_rect(Rect2(Vector2.ZERO, bar.size), Color(1.0, 0.7, 0.45, 0.13))
+		bar.draw_rect(Rect2(Vector2.ZERO, Vector2(bar.size.x * (1.0 if most else clampf(xp / need, 0.0, 1.0)), bar.size.y)), Color("ffab4a")))
+	c.add_child(bar)
+	return c
 
 
 ## A learned skill's card is warm, one in use is lit at the edge.
@@ -720,7 +749,7 @@ func _details(v: VBoxContainer, forge: bool) -> void:
 	head.add_child(title)
 	title.add_child(n)
 	var kind: String = Loot.WEAPONS[it.cls].name if it.slot == "weapon" else (str(it.cls).capitalize() + " " + Loot.SLOT_NAMES[it.slot] if it.cls != "" else Loot.SLOT_NAMES[it.slot])
-	title.add_child(Ui.wrap("%s %s" % [Loot.RARITY[it.rarity], kind], 17))
+	title.add_child(Ui.wrap("%s %s" % [Loot.label(it), kind], 17))
 	title.add_child(Ui.label("Item level %d" % it.ilvl, 17, Ui.DIM))
 	if it.slot == "weapon": v.add_child(Ui.wrap(Loot.WEAPONS[it.cls].desc, 16))
 	# Buttons first so they are always reachable without scrolling.

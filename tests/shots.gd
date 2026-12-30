@@ -74,6 +74,39 @@ func run() -> void:
 		room(3, "boss")
 		await wait(3.4)
 		await shot("boss")
+	if want("top"):             # the last battle's room: from the doorway, inside, from its edge, the way down open
+		m._load_world(100)
+		var d: Dungeon = m.world
+		d.set_physics_process(false)
+		var r := d.rooms[d.layout.exit]
+		var c := d.center(r)
+		var way := (d.center(d.rooms[r.links[0]]) - c).normalized()
+		for e: Array in [["door", way * 24.0, -way], ["in", way * 9.0, -way], ["south", Vector3(0, 0, 2), Vector3(0, 0, 1)], ["north", Vector3(0, 0, 11), Vector3(0, 0, -1)], ["edge", Vector3(12, 0, 0), Vector3(1, 0, 0.3)]]:
+			Game.player.teleport(c + e[1], atan2(e[2].x, e[2].z))
+			Game.camera.snap(c + e[1], atan2(-e[2].x, -e[2].z))
+			Game.camera.pitch = -0.2 if e[0] in ["north", "south"] else -0.5
+			await wait(1.4)
+			await shot("top_" + e[0])
+		var cam := Camera3D.new()
+		d.add_child(cam)
+		cam.position = c + Vector3(16, 24, 30)
+		cam.look_at(c + Vector3(0, 6, 0))
+		cam.far = 600.0
+		cam.make_current()
+		await shot("top_over")
+		d.open_stairs("down")
+		Game.camera.cam.make_current()
+		var out_: Vector3 = d.stairs.down.basis.z
+		Game.player.teleport(d.stairs.down.origin + out_ * 5.0, atan2(-out_.x, -out_.z))
+		Game.camera.snap(Game.player.global_position, atan2(out_.x, out_.z))
+		await wait(1.0)
+		await shot("top_stairs")
+		d.set_physics_process(true)
+		Game.player.god = true
+		Game.player.teleport(c + way * 12.0, atan2(-way.x, -way.z))
+		Game.camera.snap(c + way * 12.0, atan2(way.x, way.z))
+		await wait(5.0)
+		await shot("top_battle")
 	if want("lineup"):          # close-up of every character model under dungeon light
 		for lv in ([1, 4, 7, 10] if only.has("themes") else [1]):
 			m._load_world(lv)

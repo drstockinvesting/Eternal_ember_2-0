@@ -273,6 +273,16 @@ func fortress() -> void:
 		for y: float in [0.7, 2.3, 3.7]: box(s, Vector3(1.75, 0.16, 0.22), at(Vector3(0.88, y, 0)), Bake.METAL, IRON)
 		ring(s, at(Vector3(1.55, 1.6, 0.16)), 0.16, 0.03, Bake.METAL, IRON, 0.0, TAU, 12), 0.6)
 	make("great_tower", _great_tower, 7.0)
+	make("tower_lantern", func(s: Bake.Soup) -> void: _lantern(s, at(Vector3.UP * TOP)), 7.0)
+	make("tower_broken", func(s: Bake.Soup) -> void:
+		var up := at(Vector3.UP * TOP)
+		_ruin(s, up)
+		for j in 8:
+			for k in 8:
+				if j in [0, 7] and k % 3 != 0: continue            # the south side is blown clean out
+				_sill(s, up * _side(j) * at(Vector3((k - 3.5) * SIDE / 8.0, 0, 0)), (j * 5 + k * 3) % 3)
+			rock(s, up * (_side(j) * Vector3(rng.randf_range(-5, 5), 0.4, 3.0)), Vector3(1.8, 1.1, 1.5) * rng.randf_range(0.7, 1.3), Bake.ASHLAR, STONE), 5.0)
+	_tower_top()
 
 
 ## The castle: the whole north side of the town, three tiers and some 145 m high to its tallest spires, so that the houses before it look like toys.
@@ -314,9 +324,115 @@ func _castle(s: Bake.Soup) -> void:
 	_shift(s, n, Vector3(0, 0, -47.0))
 
 
-## 295 m high and 80 across at the foot. Made to be looked up at.
+# --- the room at the top of the great tower ------------------------------------------------------------
+# Eight-sided like a lighthouse's lantern, 36 m from side to side: as wide as the room the last battle is fought in (tower_top.gd),
+# which is this one after the ember burst. A side is centred on 0 degrees (+Z), 45, 90 ... and a pier stands at each corner between.
+const TOP := 251.0                 ## its floor, above the foot of the tower
+const HALF := 18.0                 ## from the middle to a side
+const SIDE := 14.912               ## length of a side
+const CORNER := 19.483             ## from the middle to a corner
+const ROOM := 52.0                 ## height of the windows' heads
+const LEFT: Array[float] = [5.0, 15.0, 33.0, 50.0, 43.0, 24.0, 11.0, 4.0]      ## what is left of each pier: least in the south
+
+
+## Middle of side j on the floor, +Z looking into the room.
+static func _side(j: int) -> Transform3D:
+	var a := j * TAU / 8.0
+	return Transform3D(Basis(Vector3.UP, a + PI), Vector3(sin(a), 0, cos(a)) * HALF)
+
+
+static func _corner(i: int) -> Vector3:
+	var a := (i + 0.5) * TAU / 8.0
+	return Vector3(sin(a), 0, cos(a)) * CORNER
+
+
+func _pier(s: Bake.Soup, foot: Transform3D, h: float, broken: bool) -> void:
+	var prof := [[-0.4, 2.0], [1.3, 2.0], [1.7, 1.45]]
+	var y := 1.7
+	while y + 9.0 < h - 1.0:
+		prof.append_array([[y + 8.0, 1.4], [y + 8.2, 1.75], [y + 8.9, 1.75], [y + 9.1, 1.4]])
+		y += 9.1
+	prof.append_array([[h, 1.38], [h + 0.05, 0.0]])
+	lathe(s, prof, 10, Bake.ASHLAR, STONE, foot)
+	if not broken: return
+	for i in 4:
+		var a := rng.randf() * TAU
+		rock(s, foot * Vector3(sin(a) * 0.6, h + 0.2 + i * 0.35, cos(a) * 0.6), Vector3(1.0, 1.5, 0.9) * (1.1 - i * 0.18), Bake.ASHLAR, STONE)
+
+
+## A stretch of the low wall under the windows, an eighth of a side long. kind 0 to 2: how much of it still stands.
+func _sill(s: Bake.Soup, xf: Transform3D, kind: int) -> void:
+	var w := SIDE / 8.0
+	var h: float = [0.7, 1.3, 2.1][kind]
+	box(s, Vector3(w, h, 1.1), xf * at(Vector3(0, h * 0.5, 0)), Bake.ASHLAR, STONE)
+	for k: float in [-0.5, 0.5]:
+		var e: float = [0.35, 0.6, 0.9][kind] * rng.randf_range(0.5, 1.3)
+		box(s, Vector3(w * 0.44, e, rng.randf_range(0.7, 1.0)), xf * at(Vector3(k * w * 0.5, h + e * 0.4, rng.randf_range(-0.1, 0.1)), Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.16, 0.16))), Bake.ASHLAR, STONE * rng.randf_range(0.85, 1.05))
+
+
+## The room as it was: high windows all round, and a steep roof.
+func _lantern(s: Bake.Soup, up: Transform3D) -> void:
+	for i in 8: _pier(s, up * at(_corner(i)), ROOM + 1.0, false)
+	for j in 8:
+		var m := up * _side(j)
+		box(s, Vector3(SIDE, 2.2, 1.1), m * at(Vector3(0, 1.1, 0)), Bake.ASHLAR, STONE)
+		box(s, Vector3(SIDE, 0.5, 1.7), m * at(Vector3(0, 2.4, 0)), Bake.ASHLAR, STONE * 0.86)
+		for k: float in [-1.0, 1.0]: box(s, Vector3(0.6, ROOM - 2.0, 0.7), m * at(Vector3(k * SIDE / 6.0, ROOM * 0.5 + 1.0, 0)), Bake.ASHLAR, STONE * 0.9)
+		for y: float in [18.0, 35.0]: box(s, Vector3(SIDE, 0.6, 0.6), m * at(Vector3(0, y, 0)), Bake.ASHLAR, STONE * 0.9)
+		box(s, Vector3(SIDE + 1.4, 3.4, 2.4), m * at(Vector3(0, ROOM + 1.7, 0)), Bake.ASHLAR, STONE)
+		box(s, Vector3(SIDE + 2.4, 0.9, 3.6), m * at(Vector3(0, ROOM + 3.6, 0)), Bake.ASHLAR, STONE * 0.84)
+	var turn := up * at(Vector3.ZERO, Vector3(0, PI / 8.0, 0))
+	var roof := [[ROOM + 4.0, 0.0], [ROOM + 4.0, 21.8], [ROOM + 5.0, 21.8], [ROOM + 12.0, 15.0], [ROOM + 20.0, 8.4], [ROOM + 28.0, 3.4], [ROOM + 32.0, 1.6], [ROOM + 32.2, 0.0]]
+	lathe(s, roof, 8, Bake.WOOD, SLATE, turn)
+	for i in 8:
+		var o := _corner(i) / CORNER
+		tube(s, range(2, 7).map(func(k: int) -> Vector3: return up * (o * roof[k][1] + Vector3.UP * roof[k][0])), [0.75, 0.65, 0.55, 0.45, 0.35], 6, Bake.ASHLAR, STONE * 0.9, 2)
+	lathe(s, [[ROOM + 31.0, 1.9], [ROOM + 33.0, 2.1], [ROOM + 33.4, 0.9], [ROOM + 36.0, 0.6], [ROOM + 44.0, 0.0]], 8, Bake.ASHLAR, STONE, turn)
+
+
+## What the blast left standing above the low walls: piers snapped off, a scrap of the windows and of the roof in the north.
+func _ruin(s: Bake.Soup, up: Transform3D) -> void:
+	for i in 8: _pier(s, up * at(_corner(i)), LEFT[i], true)
+	for e: Array in [[3, 18.0, 0.0, 1.0], [3, 35.0, 0.45, 0.55], [4, 18.0, 0.0, 1.0], [4, 35.0, -0.2, 0.6], [5, 18.0, 0.32, 0.35]]:      # transoms: side, height, middle and length as shares of the side
+		box(s, Vector3(SIDE * e[3], 0.6, 0.6), up * _side(e[0]) * at(Vector3(e[2] * SIDE * 0.5, e[1], 0), Vector3(0, 0, 0.0 if e[3] == 1.0 else 0.07)), Bake.ASHLAR, STONE * 0.9)
+	for e: Array in [[3, -1.0, 21.0], [3, 1.0, 37.0], [4, -1.0, 36.0], [4, 1.0, 26.0], [2, 1.0, 9.0], [5, -1.0, 12.0], [5, 1.0, 19.0], [6, -1.0, 6.0]]:      # mullions
+		box(s, Vector3(0.6, e[2], 0.7), up * _side(e[0]) * at(Vector3(e[1] * SIDE / 6.0, e[2] * 0.5, 0)), Bake.ASHLAR, STONE * 0.9)
+	var p := _corner(3)
+	box(s, Vector3(5.5, 3.2, 2.4), up * _side(3) * at(Vector3(SIDE * 0.5 - 2.4 if (_side(3) * Vector3(7, 0, 0)).distance_to(p) < 5.0 else 2.4 - SIDE * 0.5, 50.6, 0), Vector3(0, 0, 0.05)), Bake.ASHLAR, STONE)
+	tube(s, [up * (p + Vector3.UP * 51.0), up * (p * 0.86 + Vector3.UP * 57.0), up * (p * 0.6 + Vector3.UP * 63.0)], [0.9, 0.75, 0.4], 6, Bake.ASHLAR, STONE, 3)
+
+
+## The same room to stand in, in pieces, since doors and stairs are elsewhere on every visit. y = 0 is its floor.
+func _tower_top() -> void:
+	make("top_ruin", func(s: Bake.Soup) -> void: _ruin(s, Transform3D.IDENTITY), 2.5)
+	for kind in 3: make("top_sill%d" % (kind + 1), func(s: Bake.Soup) -> void: _sill(s, Transform3D.IDENTITY, kind), 1.2)
+	make("top_ledge", func(s: Bake.Soup) -> void:             # the gallery outside one side, and the drop beyond it
+		var edge := func(u: float, r: float) -> Vector3:
+			var a := (u - 0.5) * TAU / 8.0
+			return Vector3(sin(a) * r, 0, HALF - cos(a) * r)
+		b.patch(s, 8, 3, func(u: float, v: float) -> Vector3: return Vector3((0.5 - u) * SIDE, 0, 0).lerp(edge.call(1.0 - u, 22.6), v) + Vector3.DOWN * 0.04, Bake.FLAG)
+		b.patch(s, 8, 4, func(u: float, v: float) -> Vector3: return edge.call(u, 22.6 - (1.0 - v) * 4.0) + Vector3.DOWN * (0.04 + (1.0 - v) * 12.0), Bake.ASHLAR)
+		for i in 5:
+			if i == 3: continue
+			var a := ((i + 0.5) / 5.0 - 0.5) * TAU / 8.0
+			box(s, Vector3(2.2, 1.1, 0.8), at(Vector3(sin(a) * 22.0, 0.5, HALF - cos(a) * 22.0), Vector3(0, -a, 0)), Bake.ASHLAR, STONE), 1.5, false)
+	make("top_gate", func(s: Bake.Soup) -> void:              # round an opening 8 m wide
+		for k: float in [-1.0, 1.0]:
+			box(s, Vector3(1.5, 5.4, 1.8), at(Vector3(k * 4.75, 2.7, 0)), Bake.ASHLAR, STONE)
+			box(s, Vector3(1.9, 0.6, 2.2), at(Vector3(k * 4.75, 0.3, 0)), Bake.ASHLAR, STONE * 0.86)
+			box(s, Vector3(1.9, 0.5, 2.2), at(Vector3(k * 4.75, 5.2, 0)), Bake.ASHLAR, STONE * 0.86), 1.2)
+	make("top_arch", func(s: Bake.Soup) -> void:              # over it
+		for i in 7: box(s, Vector3(1.62, 1.2 + 0.25 * (i % 2), 1.7), at(Vector3((i - 3) * 1.6, 5.95 + rng.randf_range(-0.05, 0.05), 0), Vector3(0, 0, rng.randf_range(-0.03, 0.03))), Bake.ASHLAR, STONE * rng.randf_range(0.88, 1.04)), 1.2)
+	make("top_house", func(s: Bake.Soup) -> void:             # over the head of a stair, seen from inside the room only
+		for k: float in [-1.0, 1.0]:
+			box(s, Vector3(0.9, 5.4, 6.0), at(Vector3(k * 5.0, 2.7, -3.7)), Bake.ASHLAR, STONE)
+			box(s, Vector3(6.6, 0.35, 7.0), at(Vector3(k * 2.8, 6.9, -3.8), Vector3(0, 0, -k * 0.5)), Bake.WOOD, SLATE)
+		for i in 5: box(s, Vector3(10.0 - i * 2.0, 0.65, 0.8), at(Vector3(0, 5.5 + i * 0.6, -1.0)), Bake.ASHLAR, STONE), 1.5)
+
+
+## 251 m to the floor of the room at its top (_lantern), and 80 across at the foot. Made to be looked up at.
 func _great_tower(s: Bake.Soup) -> void:
-	var prof := [[-1.0, 40.0], [6.0, 39.0], [8.0, 36.0], [84.0, 32.0], [89.0, 36.5], [97.0, 36.5], [99.0, 29.0], [148.0, 25.5], [153.0, 29.5], [160.0, 29.5], [162.0, 23.0], [203.0, 20.5], [207.0, 24.0], [213.0, 24.0], [215.0, 18.5], [240.0, 17.5], [248.0, 24.0], [255.0, 24.6], [255.2, 0.0]]
+	var prof := [[-1.0, 40.0], [6.0, 39.0], [8.0, 36.0], [84.0, 32.0], [89.0, 36.5], [97.0, 36.5], [99.0, 29.0], [148.0, 25.5], [153.0, 29.5], [160.0, 29.5], [162.0, 23.0], [203.0, 20.5], [207.0, 24.0], [213.0, 24.0], [215.0, 18.5], [240.0, 17.5], [247.0, 22.0], [TOP - 0.1, 22.6], [TOP, 22.6], [TOP + 0.05, 0.0]]
 	var fine := []                           # enough rings for the shade to have something to lie on
 	for i in prof.size() - 1:
 		var m := maxi(1, int((prof[i + 1][0] - prof[i][0]) / 9.0))
@@ -345,12 +461,13 @@ func _great_tower(s: Bake.Soup) -> void:
 		if i % 2 == 0:                       # turrets that hang on its shoulders
 			_spire(s, 5.0, 40.0, 12, w * 34.0 + Vector3.UP * 88.0)
 			_spire(s, 4.0, 34.0, 10, w * 27.4 + Vector3.UP * 152.0)
-		tube(s, [o * 21.6 + Vector3.UP * 254.0, o * 22.0 + Vector3.UP * 272.0, o * 5.0 + Vector3.UP * 296.0], [1.9, 1.5, 0.5], 6, Bake.ASHLAR, STONE, 4)      # the open crown
-	for e: Array in [[97.0, 36.0, 40], [160.0, 29.0, 32], [213.0, 23.5, 26], [255.0, 24.0, 26]]:
+	for e: Array in [[97.0, 36.0, 40], [160.0, 29.0, 32], [213.0, 23.5, 26]]:
 		for i in int(e[2]):
 			var a: float = (i + 0.5) * TAU / e[2]
 			box(s, Vector3(2.9, 2.8, 1.2), at(Vector3(sin(a) * e[1], e[0] + 1.2, cos(a) * e[1]), Vector3(0, a, 0)), Bake.ASHLAR, STONE)
-	ring(s, at(Vector3(0, 272.0, 0), Vector3(PI / 2, 0, 0)), 21.8, 1.2, Bake.ASHLAR, STONE, 0.0, TAU, 28)
+	for i in 40:                              # the gallery's rail, low: the room behind it must be seen from the street
+		var a := (i + 0.5) * TAU / 40.0
+		box(s, Vector3(2.2, 1.1, 0.8), at(Vector3(sin(a) * 22.0, TOP + 0.5, cos(a) * 22.0), Vector3(0, a, 0)), Bake.ASHLAR, STONE)
 
 
 func _shift(s: Bake.Soup, from: int, by: Vector3) -> void:

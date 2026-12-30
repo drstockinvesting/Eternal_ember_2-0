@@ -8,7 +8,7 @@ const FAR := 20.0            ## and of the hills on the horizon
 const CHUNK := 40.0          ## square of ground drawn in one piece
 const BLADES := ["grass", "flowers"]
 const PATCH := 80.0          ## square in which equal things are drawn together
-const STONE: Array[String] = ["rampart", "palisade", "wall_tower", "gatehouse", "keep", "great_tower", "plinth"]
+const STONE: Array[String] = ["rampart", "palisade", "wall_tower", "gatehouse", "keep", "great_tower", "tower_lantern", "tower_broken", "plinth"]
 
 ## Light and air. sky/low: colours overhead and at the horizon.
 const MOODS := {
@@ -35,6 +35,12 @@ func height(_x: float, _z: float) -> float: return 0.0
 
 ## What lies on the ground here: r = path, g = rock, b = paving, a = shade.
 func ground(_x: float, _z: float) -> Color: return Color(0, 0, 0, 1)
+
+
+func underfoot(p: Vector3) -> String:
+	var g := ground(p.x, p.z)
+	if g.b > 0.5 or g.g > 0.5: return "stone"
+	return "dirt" if g.r > 0.5 else "grass"
 
 
 func at(x: float, z: float, up := 0.0) -> Vector3:

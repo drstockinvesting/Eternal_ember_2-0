@@ -64,6 +64,14 @@ static func dmg_scale(level: int) -> float:
 	return curve(level, 1.19, 1.087, 1.116)
 
 
+## The tower's first floors go easy on a hero: whatever is not a boss hits only half as hard down to here.
+const GENTLE_TO := 10
+const GENTLE := 0.5
+
+
+static func mercy(level: int) -> float: return GENTLE if level <= GENTLE_TO else 1.0
+
+
 ## Armour a hero is measured against on this floor.
 static func armor_scale(level: int) -> float:
 	return curve(level, 1.16, 1.11, 1.11)

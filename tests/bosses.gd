@@ -51,6 +51,47 @@ func the_boss() -> Boss:
 	return null
 
 
+## Floor 100's boss room is the broken room at the top of the great tower.
+func top() -> void:
+	for sd in 6:
+		Game.profile.seeds = {}
+		seed(900 + sd)
+		Game.rng.seed = 900 + sd
+		var d := enter(100)
+		d.set_physics_process(false)
+		var r := d.rooms[d.layout.exit]
+		var c := d.center(r)
+		await frames(8)
+		ok(d.top != null and d.theme.id == "heart" and d.top.inside, "the last boss waits at the top of the tower (%d)" % sd)
+		ok(Game.main.world._env.background_mode == Environment.BG_SKY and Game.camera.cam.far > 500.0, "under the open sky")
+		ok(d.walkable(c) and d.walkable(c + Vector3(17, 0, 0)) and not d.walkable(c + Vector3(15, 0, 15)) and not d._free(c + Vector3(15, 0, 15)), "eight sides: its corners are not there")
+		ok(d.floor_at(r.rect.position) == "" and d.underfoot(c) == "stone", "stone underfoot")
+		for l: int in r.links:                  # every way in is open, and the way down
+			var to: Vector3 = d.center(d.rooms[l]) - c
+			var ax := Vector3(signf(to.x), 0, 0) if absf(to.x) > absf(to.z) else Vector3(0, 0, signf(to.z))
+			var lane := Vector3(-2, 0, 0) if ax.x == 0.0 else Vector3(0, 0, -2)
+			var free := true
+			for k in 14: free = free and d._free(c + lane + ax * (14.0 + k * 0.6))
+			ok(free, "the way in is clear")
+		var far := d.chunk_of(d.rooms[0].center)
+		ok(not d._chunks[far].visible or far == d.chunk_of(r.center), "the halls below are out of sight")
+		for i in 8:                              # the hero cannot leave it, whichever way they run
+			var way := Vector3(sin(i * TAU / 8.0 + 0.2), 0, cos(i * TAU / 8.0 + 0.2))
+			var q := PhysicsRayQueryParameters3D.create(c + Vector3(1, 1, 1), c + Vector3(1, 1, 1) + way * 40.0, 1)
+			var hit := d.get_world_3d().direct_space_state.intersect_ray(q)
+			var door: bool = r.links.any(func(l: int) -> bool: return (d.center(d.rooms[l]) - c).normalized().dot(way) > 0.8)
+			ok(not hit.is_empty() or door, "something stops them at %d degrees" % (i * 45))
+		d.set_physics_process(true)
+		await frames(40)
+		ok(the_boss() != null and the_boss().kind == "shatterer", "and it is the Shatterer")
+		for i in 40:
+			var l: Dictionary = the_boss()._lane_from(c, i * TAU / 40.0, 60.0)
+			if not d.walkable(c + Vector3(sin(l.yaw), 0, cos(l.yaw)) * (l.len - 0.8)): ok(false, "its attacks end where the room does")
+	Game.main._load_world(99)
+	await frames(4)
+	ok((Game.main.world as Dungeon).top == null and Game.camera.cam.far == 90.0, "no other floor is like it")
+
+
 # --- bot fights --------------------------------------------------------------------------
 func fight(sd: int, skill: float, floors: Array) -> void:
 	Game.main.start_game()
@@ -159,6 +200,7 @@ func check() -> void:
 	_schedule()
 	Game.main.start_game()
 	await _tricks()
+	await top()
 	print("%d checks, %d failures" % [checks, fails])
 	get_tree().quit(1 if fails else 0)
 

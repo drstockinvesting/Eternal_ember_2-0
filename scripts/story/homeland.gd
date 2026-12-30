@@ -8,7 +8,7 @@ const GATE := Vector3(0, 0, 70)
 const DOOR := Vector3(0, 0, -58)              ## the castle's doorway
 const RUBBLE := Vector3(-31.9, 0, -53)          ## what blocks the way to the royal quarters, once it has come down
 const TOWER := Vector3(0, 0, -142)
-const CROWN := TOWER + Vector3(0, 312, 0)     ## where the ember hangs: clear of the crown, or the tower's own top hides it from the street
+const CROWN := TOWER + Vector3(0, 288, 0)     ## where the ember hangs in the room at the top: high in it, or the gallery hides it from the street
 const CASTLE := Rect2(-72, -190, 144, 137)    ## level ground under it all
 const PATH_WEST := Vector3(-84, 0, -8)        ## where the mountain path begins
 ## The path to the mountain, and the road.
@@ -161,6 +161,7 @@ func _fortress(to: String) -> void:
 	dark.position = DOOR + Vector3(0, 7.0, -4.4)
 	group(to).add_child(dark)
 	put("great_tower", TOWER.x, TOWER.z, 0.0, 1.0, Vector3.ZERO, to)
+	put("tower_broken" if fallen else "tower_lantern", TOWER.x, TOWER.z, 0.0, 1.0, Vector3.ZERO, to)
 	keep_clear(DOOR.x, DOOR.z, 30.0)
 	# Streets
 	var n := 0
@@ -199,7 +200,7 @@ func _rubble(to: String) -> void:
 	box(Vector3(16, 7, 6.0), Transform3D(Basis.IDENTITY, RUBBLE + Vector3(0, 3.5, -1.0)), body)
 
 
-## Fires and smoke. The cloud about the tower's crown keeps its secret.
+## Fires and smoke. At the top of the tower the broken room still burns, and its smoke drifts off behind it.
 func _overrun(to: String) -> void:
 	_rubble(to)
 	for e: Array in [[-11.6, 49.0, 7.6, 1.8, false], [24.0, 6.0, 7.0, 2.2, true], [-19.0, -24.0, 7.2, 2.2, false], [36.0, -22.0, 7.5, 2.4, false], [-31.0, 40.0, 7.4, 2.4, false]]:
@@ -208,17 +209,18 @@ func _overrun(to: String) -> void:
 		smoke(p + Vector3.UP, 7.0, 34.0, Color(0.075, 0.06, 0.06, 0.42), 12, to)
 	for e: Array in [[8.0, 26.0], [-7.0, -30.0], [13.0, -14.0]]: blaze(at(e[0], e[1]), 1.0, true, to)
 	for k: float in [-1.0, 1.0]:
-		var veil := smoke(CROWN + Vector3(-12.0, -36.0 + k * 18.0, 16.0 + k * 10.0), 105.0, 60.0, Color(0.17, 0.135, 0.135, 0.8), 30, to)
+		var veil := smoke(CROWN + Vector3(6.0, 14.0 + k * 14.0, -20.0), 74.0, 60.0, Color(0.2, 0.165, 0.16, 0.42), 30, to)
 		(veil.material_override as StandardMaterial3D).disable_fog = true
 		veil.scale_amount_min = 0.7
 		veil.scale_amount_curve = null
 		veil.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		veil.emission_sphere_radius = 24.0
+		veil.emission_sphere_radius = 12.0
 		veil.direction = Vector3(1, 0.5, -k * 0.4)
 		veil.lifetime = 14.0
 		veil.preprocess = 14.0
 		veil.initial_velocity_min = 1.0
-		veil.initial_velocity_max = 4.5
+		veil.initial_velocity_max = 6.5
+	for e: Array in [[-9.0, 4.0, 9.0], [7.0, -6.0, 12.0], [11.0, 9.0, 7.0], [-3.0, -11.0, 10.0]]: blaze(TOWER + Vector3(e[0], 250.0, e[1]), e[2], false, to)
 	for e: Array in [["cart", 5.5, 56.0, 0.9, Vector3(1.8, 1.4, 2.6)], ["barrel_large", -6.6, 38.0, 0, Vector3(1, 1.4, 1)], ["crates_stacked", 6.8, 35.0, 0.6, Vector3(1.3, 1.8, 1.3)], ["box_stacked", -6.9, 57.0, 0.3, Vector3(1.3, 1.5, 1.3)],
 			["barricade", -7.0, 11.0, 0.35, Vector3(4, 1.8, 1.4)], ["barricade", 7.2, 10.6, -0.4, Vector3(4, 1.8, 1.4)], ["barricade", -11.5, 8.0, 0.85, Vector3(4, 1.8, 1.4)], ["barricade", 11.6, 7.6, -0.9, Vector3(4, 1.8, 1.4)],
 			["barricade", -12.0, -9.0, 2.4, Vector3(4, 1.8, 1.4)], ["barricade", 12.0, -9.5, -2.4, Vector3(4, 1.8, 1.4)], ["crates_stacked", 9.4, 4.8, 0.2, Vector3(1.3, 1.8, 1.3)], ["barrel_large", -9.6, 5.0, 0, Vector3(1, 1.4, 1)]]:

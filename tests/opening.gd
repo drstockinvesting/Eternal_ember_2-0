@@ -107,7 +107,7 @@ func _facts() -> void:
 	for c: String in ["Idle", "Idle_Combat", "Walking_A", "Walking_Backwards", "Running_A", "Hit_A", "Hit_B", "Death_A", "Howl", "Cower"]: ok(ActorModel.beast_library().has_animation(c), "animals can %s" % c)
 	# The prince wears hunting clothes until he finds something better
 	var chest: Dictionary = Game.new_profile().equip.chest
-	ok(chest.look == "prince" and chest.model == "Rogue_Hooded" and chest.base.armor == 15.0, "a new hero is dressed for the hunt")
+	ok(chest.look == "prince" and chest.model == "Rogue_Hooded" and chest.base == {"armor": Game.HUNTING_ARMOR}, "a new hero is dressed for the hunt")
 	var past := Game.new_profile()
 	past.equip.chest.merge({"cls": "plate", "model": "Knight", "name": "Dented Cuirass", "plus": 2}, true)
 	past.equip.chest.erase("look")
@@ -123,15 +123,30 @@ func _facts() -> void:
 	ok(Game.player.model.dye == Folk.LOOKS.prince.dye, "and until then they stay on")
 	# The castle dwarfs the town, and its tower the castle
 	var tower := Art.mesh("great_tower").get_aabb().size
+	tower.y = Art.mesh("tower_lantern").get_aabb().end.y        # with the room at its top
 	var keep := Art.mesh("keep").get_aabb().size
 	var house := Art.mesh("house_a").get_aabb().size
 	ok(keep.y > house.y * 10.0 and keep.x > house.x * 12.0, "the castle is %.0f m high and %.0f wide" % [keep.y, keep.x])
 	ok(tower.y > keep.y * 2.0 and tower.x > house.x * 8.0, "its tower is %.0f m high and %.0f across" % [tower.y, tower.x])
+	# The ember is in the room, which holds nothing but air where it hangs, and the last battle is fought in the same room
+	var room := Art.mesh("tower_lantern").get_aabb()
+	ok(Homeland.CROWN.y > room.position.y + 25.0 and Homeland.CROWN.y + 0.42 * 34.0 < room.position.y + 52.4, "the ember hangs inside the room at the top")
+	ok(absf(room.size.x - TowerTop.HALF * 2.0) < 10.0 and Art.mesh("tower_broken").get_aabb().size.y > 45.0, "the room is as wide as the last battle's")
+	for s: String in ["howl_far", "howl_pack", "alpha_howl", "squeak"] + ["growl", "snarl", "bite", "yelp", "alpha_growl", "alpha_snarl", "alpha_bite"].reduce(func(a: Array, w: String) -> Array: return a + [w + "1", w + "2", w + "3"], []) \
+			+ ["dirt", "grass", "stone", "wood"].reduce(func(a: Array, w: String) -> Array: return a + range(1, 5).map(func(n: int) -> String: return "step_%s%d" % [w, n]), []):
+		ok(ResourceLoader.exists("res://assets/audio/%s.wav" % s), "there is a sound %s" % s)
 	# What the player must be told, and what must stay hidden for now
 	var all := " ".join(Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.RESISTANCE.map(func(l: Array) -> String: return l[1]) + Story.RESCUE.map(func(l: Array) -> String: return l[1])
 		+ Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE + Story.HOMEWARD + [Story.HEADING, Story.HUNT, Story.BLAST, Story.DIGGING]).to_lower()
 	for w: String in ["mushrooms", "are you okay", "just started showing up", "explosion", "royal quarters", "we're trying to clear the path there now", "up the tower", "mother and father", "prince"]: ok(w in all, "somebody says '%s'" % w)
 	for w: String in ["shatter", "floor", "dead", "died", "her body", "killed", "haven't been seen"]: ok(not w in all, "nobody says '%s'" % w)
+	# Who is who: the names are heard before the ember comes home, the titles only once Rowan is back
+	var young := " ".join(Story.OVERHEARD + Story.VILLAGE.map(func(l: Array) -> String: return l[1]) + Story.GOSSIP.values().map(func(l: Array) -> String: return l[1]) + [Story.BASKET] + Story.CORNERED + Story.DOWN
+		+ Story.RESCUE.map(func(l: Array) -> String: return l[1]) + Story.AFTER.map(func(l: Array) -> String: return l[1]) + Story.RISE)
+	var home := " ".join(Story.RESISTANCE.map(func(l: Array) -> String: return l[1]))
+	for n: String in [Story.BOY, Story.GIRL]: ok(young.count(n) >= 5, "%s is named again and again (%d times)" % [n, young.count(n)])
+	for t: String in [" king ", " king,", " king.", " king'", "queen", "prince", "their son"]: ok(not t in (" " + young + " " + Story.HUNT + " " + Story.BLAST + " " + " ".join(Story.HOMEWARD)).to_lower(), "nobody says '%s' before Rowan is home" % t)
+	ok("King " + Story.BOY in home and "Queen " + Story.GIRL in home, "then the two of them are named with their titles")
 
 
 ## Walking out in the middle, and skipping: the hero's own profile must come through untouched.

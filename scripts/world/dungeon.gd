@@ -30,6 +30,8 @@ var hazards: Array = []        # from Hazards.plan, plus {on, seen, nodes, lit}
 var landmarks: Array[Vector3] = []
 var _reserved := {}            # wall tiles kept clear for a switch
 var _lifted_t := -10.0
+var top: TowerTop              # floor 100: the boss waits in the broken room at the top of the great tower
+var _top_id := -1
 
 
 func build(lvl: int, seed_v: int) -> void:
@@ -40,12 +42,14 @@ func build(lvl: int, seed_v: int) -> void:
 	rng.seed = seed_v + 99
 	dress.seed = hash([seed_v, "look"])
 	theme = Looks.theme(lvl)
+	if Bosses.at(lvl) == "shatterer": _top_id = layout.exit
 	setup_environment()
 	_plan_way_up(rooms[0])
 	_plan_way_down(rooms[layout.exit])
 	build_tiles()
 	open_stairs("up")
 	seal_stairs()
+	if _top_id >= 0: top = TowerTop.raise(self, rooms[_top_id])
 	add_interactable(stairs.up * Vector3(0, 0, -2.5), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 5.0)
 	hazards = layout.hazards
 	for h: Dictionary in hazards:
@@ -94,11 +98,57 @@ func _edge(rect: Rect2i, c: Vector2i, d: Vector2i) -> Vector2i:
 	return Vector2i(rect.position.x if d.x < 0 else rect.end.x - 1, c.y)
 
 
+func open_air(t: Vector2i) -> bool: return _top_id >= 0 and tiles.get(t, -1) == _top_id
+func wall_at(t: Vector2i) -> String: return "ashlar" if open_air(t) else theme.wall
+
+
+## The room at the top has eight sides: the outermost corners of its square are not there.
+func floor_at(t: Vector2i) -> String:
+	if not open_air(t): return theme.floor
+	var r: Rect2i = rooms[_top_id].rect
+	var e := (t - r.position).min(r.end - Vector2i.ONE - t)
+	return "" if e.x + e.y == 0 else "floor_flag"
+
+
+func walkable(p: Vector3) -> bool:
+	return super(p) and (_top_id < 0 or room_at(p) != _top_id or TowerTop.within(p, center(rooms[_top_id])))
+
+
+## How much of the room's width there is to walk on this far along it (axis 0 = x, 1 = z), as a share.
+func span(along: float, axis: int, area: Rect2) -> float:
+	if _top_id < 0 or room_at(Vector3(area.get_center().x, 0, area.get_center().y)) != _top_id: return 1.0
+	return clampf((TowerTop.HALF * sqrt(2.0) - absf(along - area.get_center()[axis])) / TowerTop.HALF, 0.0, 1.0)
+
+
 func room_at(p: Vector3) -> int:
 	return tiles.get(tile_at(p), -1)
 
 
+## Broken piers to fight round, each with a shard of the ember still burning at its foot.
+func _dress_top(r: Dictionary) -> void:
+	for o: Vector2i in [Vector2i(2, 2), Vector2i(7, 2), Vector2i(2, 7), Vector2i(7, 7)]:
+		var p := Vector3((r.rect.position.x + o.x) * T, 0, (r.rect.position.y + o.y) * T)
+		if on_stairs(p, 1.0): continue
+		batch("pier_ashlar_broken", r.center, Transform3D(Basis(Vector3.UP, dress.randf() * TAU), p))
+		box(Vector3(1.5, 5, 1.5), Transform3D(Basis.IDENTITY, p + Vector3.UP * 2.5))
+		var q := p.move_toward(center(r), 1.5)
+		batch("bits_shards", r.center, Transform3D(Basis(Vector3.UP, dress.randf() * TAU) * 1.7, q))
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.52, 0.22)
+		l.omni_range = 15.0
+		l.omni_attenuation = 1.2
+		l.position = q + Vector3.UP * 1.6
+		add_child(l)
+		_torch_lights.append(l)
+	for i in 9:
+		var p := center(r) + Vector3(dress.randf_range(-13, 13), 0, dress.randf_range(-13, 13))
+		if walkable(p) and not on_stairs(p, 1.0): batch(["bits_shards", "bits_rubble"][i % 2], r.center, Transform3D(Basis(Vector3.UP, dress.randf() * TAU), p))
+
+
 func _decorate(r: Dictionary) -> void:
+	if r.id == _top_id:
+		_dress_top(r)
+		return
 	var rect: Rect2i = r.rect
 	var c: Vector2i = r.center
 	var lights := 0
@@ -217,6 +267,7 @@ func _carpet(t: Vector2i, off: Vector3, yaw: float, _r: Dictionary, door: Vector
 	if not tiles.has(door) or on_stairs(pos(t) + off, 1.0): return
 	if dress.randf() < (0.3 if theme.ruined else 0.12): return
 	var torn: bool = theme.ruined or dress.randf() < 0.45
+	for o in [t, t + Vector2i(signi(roundi(off.x)), signi(roundi(off.z)))]: _carpets.get_or_add(o, []).append([pos(t) + off, off.z != 0.0])
 	batch("carpet_torn" if torn else "carpet", t, Transform3D(Basis(Vector3.UP, yaw + (PI if dress.randf() < 0.5 else 0.0)), pos(t) + off))
 
 
@@ -236,7 +287,7 @@ func _chest(p: Vector3, gold: bool, min_rarity := 0) -> void:
 		create_tween().tween_property(lid, "rotation:x", -1.9, 0.35).set_trans(Tween.TRANS_BACK)
 		Sfx.play("break", -4.0)
 		Game.fx.burst(p + Vector3.UP, Color(1, 0.8, 0.35), 26, 7.0, 1.4, 0.7, Vector3.UP, 45.0)
-		for k in (3 if gold else 2): drop(p, _roll(maxi(min_rarity, Loot.MAGIC if gold and k == 0 else 0)))
+		for k in (2 if gold else 1): drop(p, _roll(maxi(min_rarity, Loot.MAGIC if gold and k == 0 else 0)))
 		_embers(p, int((40 if gold else 22) * pow(1.17, level - 1)))
 		Game.profile.shards += rng.randi_range(2, 4) + int(level / 2.0)
 		get_tree().create_timer(0.6).timeout.connect(shape.queue_free)
@@ -262,7 +313,7 @@ func _shrine(p: Vector3) -> void:
 
 
 func _roll(min_r := 0) -> Dictionary:
-	var mf: float = Game.stats.magic_find + Game.player.rank() * 0.07 + level * 0.02
+	var mf: float = Game.stats.magic_find + Game.player.rank() * 0.07
 	return Loot.generate(Game.rng, level, Loot.roll_rarity(Game.rng, mf, min_r, level), "", 0.0, Game.worn_set())
 
 
@@ -286,7 +337,7 @@ func _embers(p: Vector3, n: int) -> void:
 
 func on_break(p: Vector3) -> void:
 	if randf() < 0.45: _embers(p, int(randf_range(2, 5) * pow(1.17, level - 1)))
-	if randf() < 0.035: drop(p, _roll())
+	if randf() < 0.015: drop(p, _roll())
 
 
 # --- death marker ---------------------------------------------------------------------
@@ -660,21 +711,18 @@ func _on_died(f: Foe) -> void:
 	_embers(p, int(f.data.embers * mult * (4.0 if not f.elite.is_empty() else 1.0)))
 	if f.boss and Game.foes.any(func(o: Foe) -> bool: return o.boss): pass       # its other half still stands
 	elif f.boss:
-		for i in 5: drop(p, _roll(Loot.EPIC if i == 0 else (Loot.RARE if i < 3 else Loot.MAGIC)))
-		if Game.rng.randf() < 0.45:
-			var best := Loot.SET if level >= Loot.SET_FROM and Game.rng.randf() < 0.5 else Loot.LEGENDARY
-			drop(p, Loot.generate(Game.rng, level, best, "", 0.0, Game.worn_set()))
+		for i in 3: drop(p, _roll(Loot.MAGIC))             # never anything Common: the other tiers share its part
 		Game.profile.shards += 12 + level * 2
 		Game.toast.emit("+%d Shards" % (12 + level * 2), Color(0.6, 0.85, 1.0))
 		for o: Foe in Game.foes.duplicate(): o._hurt(1e9)
 	elif not f.elite.is_empty():
-		drop(p, _roll(Loot.RARE))
-		if Game.rng.randf() < 0.6: drop(p, _roll(Loot.MAGIC))
+		drop(p, _roll(Loot.MAGIC))
+		if Game.rng.randf() < 0.3: drop(p, _roll())
 		Game.profile.shards += 3 + int(level / 2.0)
 		if Game.player.flasks < Game.player.max_flasks():
 			Game.player.flasks += 1
 			Game.toast.emit("Flask refilled", Color(1.0, 0.7, 0.3))
-	elif Game.rng.randf() < (0.16 if f.data.poise > 30.0 else 0.075): drop(p, _roll())
+	elif Game.rng.randf() < (0.08 if f.data.poise > 30.0 else 0.035): drop(p, _roll())
 
 
 func _finish() -> void:
@@ -688,13 +736,13 @@ func _finish() -> void:
 	Sfx.play("levelup", -6.0)
 	if r.type in ["boss", "guardian"]:
 		cleared_exit = true
-		_chest(center(r) + (stairs.down as Transform3D).basis.z * 5.0, true, Loot.RARE if r.type == "boss" else Loot.MAGIC)
+		_chest(center(r) + (stairs.down as Transform3D).basis.z * 5.0, true, Loot.MAGIC if r.type == "boss" else 0)
 		_way_down = 1
 		floor_cleared.emit()
 		Game.hud.banner("FLOOR %d CLEARED" % level, Color(1.0, 0.8, 0.4), "The way down is open")
 	else:
 		if Time.get_ticks_msec() * 0.001 - _lifted_t > 1.5: Game.hud.banner("ROOM CLEARED", Color(0.95, 0.85, 0.6))
-		if r.type == "elite" or rng.randf() < 0.3: _chest(center(r), false, Loot.MAGIC if r.type == "elite" else 0)
+		if r.type == "elite" or rng.randf() < 0.3: _chest(center(r), false)
 	Game.save_game()
 
 

@@ -188,9 +188,9 @@ func manage(rest := false) -> void:
 	if rest:
 		while Game.level_up(["str", "vit", "str", "vit", "dex", "end", "flm"][Game.profile.level % 7]): pass
 		while Game.profile.points > 0:
-			var ids := ["edge", "vigor", "wave", "keen", "flow", "hook", "kindle", "focus"].filter(func(i: String) -> bool: return Game.profile.skills.get(i, 0) < 5)
+			var ids := ["edge", "vigor", "keen", "flow", "kindle", "focus", "wind", "fortune"].filter(func(i: String) -> bool: return Game.profile.skills.get(i, 0) < 1)
 			if ids.is_empty(): break
-			Game.rank_skill(ids[randi() % ids.size()])
+			Game.learn_skill(ids[randi() % ids.size()])
 		var deep: bool = Game.profile.max_floor > Foes.STEEP_TO       # tempering is cheap down there, so everyone does more of it
 		for i in 20:
 			for s: String in (Loot.SLOTS if deep else ["weapon1", "weapon2", "chest", "helm"]):

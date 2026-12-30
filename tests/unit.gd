@@ -18,6 +18,7 @@ func _ready() -> void:
 	_loot()
 	_set_drops()
 	_forge()
+	_skills()
 	_sets()
 	_layouts()
 	_moves()
@@ -35,11 +36,40 @@ func _loot() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 1
 	var counts := [0, 0, 0, 0, 0, 0]
-	for i in 20000: counts[Loot.roll_rarity(r)] += 1
-	ok(counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > counts[3] and counts[3] > counts[4], "rarity order %s" % [counts])
-	ok(counts[4] > 60, "legendaries drop %s" % [counts])
+	for c: Array in [[10, 0, [70.0, 15.0, 10.0, 4.0, 1.0]], [10, Loot.MAGIC, [0.0, 50.0, 33.3, 13.3, 3.3]], [9, 0, [70.7, 15.2, 10.1, 4.0, 0.0]], [3, Loot.MAGIC, [0.0, 51.7, 34.5, 13.8, 0.0]]]:       # bosses roll from Magic up
+		var n := [0, 0, 0, 0, 0, 0]
+		for i in 40000: n[Loot.roll_rarity(r, 0.0, c[1], c[0])] += 1
+		for i in 5: ok(absf(n[i] / 400.0 - c[2][i]) < 0.8 and (c[2][i] > 0.0 or n[i] == 0), "floor %d from %s up: %s %.1f%%, not %.1f%%" % [c[0], Loot.RARITY[c[1]], Loot.RARITY[i], c[2][i], n[i] / 400.0])
+		if c[0] == 10 and c[1] == 0: counts = n.map(func(x: int) -> int: return x / 2)
+	for i in 20000:
+		if Loot.generate(r, 1 + i % 9, -1, "", 3.0).rarity == Loot.LEGENDARY or Loot.roll_rarity(r, 3.0, i % 4, 1 + i % 9) == Loot.LEGENDARY:
+			ok(false, "no legendary above floor 10")
+			break
+	# Rarer is better: on one floor the worst of a tier beats the best of the tier below
+	var worst := {}
+	var best := {}
+	for i in 6000:
+		var tier := i % 5
+		var w := Loot.generate(r, 12, tier, "weapon")
+		var d: float = w.base.damage / Loot.WEAPONS[w.cls].dmg
+		worst[tier] = minf(worst.get(tier, 1e9), d)
+		best[tier] = maxf(best.get(tier, 0.0), d)
+	for tier in range(1, 5): ok(worst[tier] > best[tier - 1], "a %s weapon always hits harder than a %s one" % [Loot.RARITY[tier], Loot.RARITY[tier - 1]])
+	# What the prince sets out with
+	var kit: Dictionary = Game.new_profile().equip
+	ok(kit.values().all(func(it: Dictionary) -> bool: return Loot.label(it) == "Hunting Gear" and it.affixes.is_empty() and it.power == "" and it.base.size() == 1), "hunting gear is nothing but damage or armour, and says so")
+	ok(kit.weapon1.base.has("damage") and kit.weapon2.base.has("damage") and kit.chest.base.has("armor"), "damage on the weapons, armour on the leathers")
+	for i in 600:
+		var it := Loot.generate(r, 1, Loot.COMMON, ["weapon", "chest"][i % 2])
+		var s: String = "chest" if i % 2 else ("weapon2" if it.cls == "twin" else "weapon1")
+		if Loot.score(it) <= Loot.score(kit[s]): ok(false, "%s is no better than hunting gear" % it)
+	var old := Game.new_profile()
+	old.equip.weapon1.merge({"name": "Worn Longsword", "plus": 3}, true)
+	old.equip.weapon1.erase("gear")
+	old = Game.sanitize(JSON.parse_string(JSON.stringify(old)))
+	ok(old.equip.weapon1.name == "Hunting Sword" and Loot.label(old.equip.weapon1) == "Hunting Gear" and old.equip.weapon1.plus == 3, "an older save's first sword is hunting gear too")
 	var mf := [0, 0, 0, 0, 0, 0]
-	for i in 20000: mf[Loot.roll_rarity(r, 1.0)] += 1
+	for i in 20000: mf[Loot.roll_rarity(r, 1.0, 0, 10)] += 1
 	ok(mf[4] > counts[4] * 1.3, "magic find raises legendaries")
 	for i in 5000:
 		ok(Loot.roll_rarity(r, 0.0, Loot.RARE) >= Loot.RARE, "rarity floor") if i < 200 else null
@@ -125,6 +155,30 @@ func _wear(id: String, n: int, skip := 0) -> void:
 		var it := Loot.generate(Game.rng, 1, Loot.SET, s)
 		it.merge({"set": id, "affixes": [], "base": {}}, true)
 		Game.profile.equip[s] = it
+	Game.recompute()
+
+
+func _skills() -> void:
+	Game.profile = Game.new_profile()
+	Game.profile.points = 2
+	ok(Game.learn_skill("nova") and Game.profile.skills.nova == 1 and Game.profile.points == 1, "a point teaches a skill")
+	ok(not Game.learn_skill("nova") and Game.profile.points == 1, "but never ranks one up")
+	Game.train("nova", Skills.NEED[0] - 1.0)
+	ok(Game.profile.skills.nova == 1, "not quite there")
+	Game.train("nova", 3.0)
+	ok(Game.profile.skills.nova == 2 and is_equal_approx(Game.profile.skill_xp.nova, 2.0), "use ranks it up, and what is left over counts")
+	Game.train("meteor", 1e6)
+	ok(not Game.profile.skills.has("meteor"), "a skill not learned gains nothing")
+	Game.train("nova", 1e6)
+	ok(Game.profile.skills.nova == Skills.MAX_RANK, "and there is a last rank")
+	Game.learn_skill("edge")
+	var before: float = Game.stats.damage
+	Game.train("edge", Skills.NEED[0])
+	ok(Game.stats.damage > before, "a passive's new rank is felt at once")
+	Game.train("wave", 40.5)
+	var back := Game.sanitize(JSON.parse_string(JSON.stringify(Game.profile)))
+	ok(is_equal_approx(back.skill_xp.wave, 40.5) and back.skills.edge == 2, "experience is saved")
+	Game.profile = Game.new_profile()
 	Game.recompute()
 
 
@@ -270,6 +324,7 @@ func _depths() -> void:
 		ok(hp > 1.0 and hp < 1.24 and dmg > 1.0 and dmg < 1.2, "floor %d is a fair step up" % n)
 		ok(Foes.poise_scale(n) < 1.7 and Foes.attackers(n, false) <= 6 and Foes.attackers(n, true) <= 4, "crowds and stagger stay fair on floor %d" % n)
 	ok(is_equal_approx(Foes.hp_scale(10), pow(1.23, 9)) and is_equal_approx(Foes.dmg_scale(10), pow(1.19, 9)), "the first ten floors keep their numbers")
+	ok(range(1, 11).all(func(n: int) -> bool: return Foes.mercy(n) == 0.5) and Foes.mercy(11) == 1.0, "but down to floor 10 mobs deal half")
 	for c: Array in [[0.0, "0"], [99999.0, "99999"], [123400.0, "123.4k"], [5.2e6, "5.2M"], [1.3e9, "1.3B"], [7e12, "7.0T"], [-2.5e6, "-2.5M"]]:
 		ok(Loot.short(c[0]) == c[1], "%s reads %s" % [c[0], Loot.short(c[0])])
 	Game.profile = Game.new_profile()

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://dpnvh7b0r0i3i"
-path="res://.godot/imported/yelp.wav-d366a5f8a0fd3032cb53ac9d73138376.sample"
+uid="uid://cu6dk22jjesgm"
+path="res://.godot/imported/yelp2.wav-813ccd088d671a507a03236fb65bf371.sample"
 
 [deps]
 
-source_file="res://assets/audio/yelp.wav"
-dest_files=["res://.godot/imported/yelp.wav-d366a5f8a0fd3032cb53ac9d73138376.sample"]
+source_file="res://assets/audio/yelp2.wav"
+dest_files=["res://.godot/imported/yelp2.wav-813ccd088d671a507a03236fb65bf371.sample"]
 
 [params]
 

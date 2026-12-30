@@ -284,7 +284,7 @@ func _play_village() -> void:
 	if not joined[0]: Game.hud.say(cutter, Story.OVERHEARD[1])
 	await _until(func() -> bool: return joined[0])
 	w.interactables.erase(join)
-	await _converse(Story.VILLAGE, {"Her mother": mother, "The woodcutter": cutter}, Vector3(4.6, 2.5, 9.6), Vector3(-0.2, 1.2, 3.9), func(i: int) -> void:
+	await _converse(Story.VILLAGE, {Story.MOTHER: mother, "The woodcutter": cutter}, Vector3(4.6, 2.5, 9.6), Vector3(-0.2, 1.2, 3.9), func(i: int) -> void:
 		if i < Story.VILLAGE.size() - 1: return
 		cutter.play("Interact", 1.0)
 		cutter.anim.queue("Idle")
@@ -356,10 +356,10 @@ func _play_mountain() -> void:
 	await _near(w.along(Mountain.BASKET), 7.0)
 	_basket_seen = true
 	Game.hud.say(Game.player, Story.BASKET, 4.0)
-	Sfx.play("howl", -9.0)
+	Sfx.play("howl_far", -5.0, 0.0)
 	_goal(Mountain.MOUTH)
 	await _near(Mountain.MOUTH, 5.6)
-	Sfx.play("growl", -4.0)
+	Sfx.play("growl1", -4.0)
 	_go("cave")
 
 
@@ -420,18 +420,19 @@ func _play_cave() -> void:
 	# Only watched: two and a half seconds of it
 	_hold()
 	Game.camera.show_from(Vector3(21.6, 2.5, 21.0), Cave.GIRL + Vector3(-0.5, 0.7, -1.0), 0.9)
-	Sfx.play("growl", -2.0)
+	Sfx.play("growl2", -2.0)
+	Sfx.play("snarl1", -6.0)
 	await _wait(0.9)
-	Game.hud.say(_girl, "Get away! Get away from me!", 2.4)
+	Game.hud.say(_girl, Story.CORNERED[0], 2.4)
 	await _wait(1.7)
 	Game.camera.follow(0.7)
 	await _release()
 	# They have her cornered and pay him no heed. Each turns on him only when he strikes it.
 	await _until(func() -> bool: return _wolves.any(func(b: Variant) -> bool: return not is_instance_valid(b) or b.quarry == Vector3.INF))
-	Sfx.play("howl", -4.0)
+	Sfx.play("howl_pack", -4.0, 0.0)
 	Sfx.music("music_battle")
 	await _until(func() -> bool: return _left() <= PACK - 3)
-	Game.hud.say(_girl, "The light in the rock... it's getting brighter!", 4.0)
+	Game.hud.say(_girl, Story.CORNERED[1], 4.0)
 	await _until(func() -> bool: return _left() == 0)
 	Sfx.music("")
 	await _wait(1.2)
@@ -441,7 +442,7 @@ func _play_cave() -> void:
 	await _converse(Story.RESCUE, {Story.GIRL: _girl}, Cave.GIRL + Vector3(5.2, 2.3, 3.6), Cave.GIRL + Vector3(-0.2, 1.1, 1.4), func(i: int) -> void:
 		if i < Story.RESCUE.size() - 1: return
 		_girl.loop("Blocking")
-		Sfx.play("roar", 0.0, 0.0, 1.25)
+		Sfx.play("alpha_growl1", 0.0, 0.0)
 		Game.camera.shake(0.5))
 	_quiet()
 	await _great_wolf()
@@ -483,6 +484,7 @@ func _great_wolf() -> void:
 	Game.fx.ring(to, 5.0, Color(0.8, 0.7, 0.6))
 	Game.fx.burst(to, Color(0.5, 0.45, 0.4), 24, 9.0, 2.0, 0.6, Vector3.UP, 80.0, 14.0)
 	Sfx.play("explode", -2.0)
+	Sfx.play("alpha_bite1", 0.0, 0.0)
 	Sfx.play("hurt")
 	Game.camera.shake(1.0)
 	Game.hitstop(0.1)
@@ -493,7 +495,7 @@ func _great_wolf() -> void:
 	p.knock_down(Vector3(5.0, 0, -7.0), 1.3, 0.6)
 	await _wait(0.5)
 	a.model.play("Howl", 1.3)
-	Sfx.play("howl", -3.0, 0.0, 0.55)
+	Sfx.play("alpha_howl", -1.0, 0.0)
 	Game.camera.follow(1.0)
 	await _until(func() -> bool: return p.state != Player.S.SCRIPTED)
 	Game.fx.ring(p.global_position, 4.0, Color(1.0, 0.55, 0.2), 0.6)
@@ -553,7 +555,7 @@ func _sparks(p: Vector3) -> void:
 func _on_floored() -> void:
 	_downs += 1
 	if chapter == "cave" and is_instance_valid(_girl):
-		Game.hud.say(_girl, ["Get up! Please, get up!", "How is he still standing...?"][mini(_downs - 1, 1)], 3.0)
+		Game.hud.say(_girl, Story.DOWN[mini(_downs - 1, 1)], 3.0)
 
 
 # --- the ember comes home ---------------------------------------------------------------------------------
@@ -677,7 +679,7 @@ func _build_hunt() -> void:
 
 func _play_hunt() -> void:
 	var w: Camp = main.world
-	Game.hud.banner("THE PRINCE", Color(1.0, 0.82, 0.55), "Their son, three weeks into a hunt", 4.0)
+	Game.hud.banner(Story.PRINCE.to_upper(), Color(1.0, 0.82, 0.55), "Three weeks into a hunt", 4.0)
 	_goal(Camp.FIRE)
 	await _wait(4.1)
 	if _flat(Camp.FIRE) > 8.0: Game.hud.say(Game.player, Story.HUNT, 4.0)

@@ -22,5 +22,5 @@ func _ready() -> void:
 		var hit: float = st.damage * (11.0 / Loot.WEAPONS[Game.weapon_class()].dmg) * (1.0 + st.crit * st.crit_dmg) * (1.0 + st.fire)
 		var hp := Foes.hp_scale(n) / hit
 		var blow: float = Foes.dmg_scale(n) * Game.armor_mult(n) / st.hp
-		print("%5d %4d | %6.1f %6.1f %7.0f | %5.1f %5.1f | %5.1f" % [n, Game.profile.level, 39.0 * hp, 96.0 * hp, 4340.0 * hp, 1.0 / (18.0 * blow), 1.0 / (34.0 * blow), hit * st.lifesteal / st.hp * 100.0])
+		print("%5d %4d | %6.1f %6.1f %7.0f | %5.1f %5.1f | %5.1f" % [n, Game.profile.level, 39.0 * hp, 96.0 * hp, 4340.0 * hp, 1.0 / (18.0 * blow * Foes.mercy(n)), 1.0 / (34.0 * blow), hit * st.lifesteal / st.hp * 100.0])
 	get_tree().quit()

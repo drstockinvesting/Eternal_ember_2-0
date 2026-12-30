@@ -6,7 +6,7 @@ extends Outdoors
 const FIRE := Vector3(0, 0, 0)
 const HOME := Vector3(-14, -24, -290)               ## the fortress, seen but never reached
 const FAR_SIZE := 0.42
-const CROWN := HOME + Vector3(0, 312, -84) * FAR_SIZE  ## the top of its great tower
+const CROWN := HOME + Vector3(0, 288, -84) * FAR_SIZE  ## the ember, in the room at the top of its great tower
 const WAY: Array[Vector2] = [Vector2(4, 58), Vector2(-3, 38), Vector2(1, 16), Vector2(6, 4), Vector2(18, -12), Vector2(34, -26), Vector2(58, -40)]
 const ROAD := Vector3(32, 0, -24.5)                 ## far enough along it to leave
 
@@ -81,9 +81,12 @@ func build() -> void:
 
 ## The fortress as the player saw it rise, smaller for being so far away.
 func _home() -> void:
-	var there := func(id: String, x: float, z: float, yaw := 0.0) -> void:
-		put(id, HOME.x + x * FAR_SIZE, HOME.z + z * FAR_SIZE, yaw, FAR_SIZE)
+	var there := func(id: String, x: float, z: float, yaw := 0.0, to := "") -> void:
+		put(id, HOME.x + x * FAR_SIZE, HOME.z + z * FAR_SIZE, yaw, FAR_SIZE, Vector3.ZERO, to)
 	there.call("great_tower", 0, -84)
+	there.call("tower_lantern", 0, -84, 0.0, "whole")
+	there.call("tower_broken", 0, -84, 0.0, "burst")
+	group("burst").visible = false
 	there.call("keep", 0, 0)
 	there.call("gatehouse", 0, 128)
 	for k: float in [-1.0, 1.0]:
@@ -108,9 +111,11 @@ func _shine(p: Vector3, wide: float, c: Color) -> MeshInstance3D:
 	return m
 
 
-## The tower's crown bursts. It is seen at once and heard a good while later. Nothing shows who or what did it.
+## The room at the top of the tower bursts. It is seen at once and heard a good while later. Nothing shows who or what did it.
 func blast() -> void:
 	for m in _ember: m.visible = false
+	group("whole").visible = false          # behind the white of the flash
+	group("burst").visible = true
 	var white := _shine(CROWN, 40.0, Color(1.0, 0.95, 0.85, 1.0))
 	var fire := _shine(CROWN, 80.0, Color(1.0, 0.5, 0.16, 0.95))
 	var wave := _shine(CROWN, 80.0, Color(1.0, 0.36, 0.12, 0.4))
@@ -124,7 +129,7 @@ func blast() -> void:
 	t.tween_property(_air, "ambient_light_energy", _air.ambient_light_energy * 2.4, 0.08)
 	t.tween_property(_air, "ambient_light_energy", _air.ambient_light_energy, 1.6).set_delay(0.1)
 	t.chain().tween_callback(func() -> void: for m: Node in [white, fire, wave]: m.queue_free())
-	# Pieces of the crown, trailing fire
+	# Pieces of the room, trailing fire
 	for i in 9:
 		var bit := _shine(CROWN, randf_range(3.0, 6.0), Color(1.0, 0.6, 0.25, 1.0))
 		var to := Vector3(randf_range(-1, 1), randf_range(0.1, 1.0), randf_range(-0.3, 0.3)).normalized() * randf_range(36.0, 84.0)

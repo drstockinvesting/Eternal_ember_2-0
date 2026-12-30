@@ -9,16 +9,17 @@ Android first; the same project exports to iOS, macOS, Windows, Linux and web.
 
 A new hero starts with the story, about 3 to 6 minutes, played almost entirely by hand:
 
-1. **The village.** A boy hears that a girl has not come back from picking mushrooms on the mountain, and goes to look.
-2. **The mountain path.** Small animals along the way to practise on, and the girl's spilled basket in a shaft of sun just before the cave.
+1. **The village.** A boy, Edric, hears that a girl, Maren, has not come back from picking mushrooms on the mountain, and goes to look.
+2. **The mountain path.** Small animals along the way to practise on, and Maren's spilled basket in a shaft of sun just before the cave.
 3. **The cave.** Seven wolves stand round her, facing her; each turns on him only when he strikes it. An ember glows in the rock behind them. Every wolf slain widens its light a step, with a sound, up to half; the other half comes as the great wolf loses health. His blows grow with it from 2 to 23. The great wolf knocks him down, he gets up and kills it, and the ember breaks free and follows him.
 4. **The kingdom rises.** Three pictures in under 10 seconds, a tap moves on.
-5. **The hunt.** Their son, weeks away from home and in brown hunting leathers (which he wears until he puts on armour found in the tower), sees an explosion at the top of the tower from across the valley. Nothing shows who caused it.
-6. **The prince.** A day's journey later the castle comes into view and the camera climbs the whole height of its tower (the castle is about 145 m high to its tallest spires, the tower about 295 m; both are drawn in `tools/bake_story.gd`). He finds the fortress overrun and fights up the street. The last defenders are digging toward the royal quarters, where the queen was resting, and saw the king race up the tower. He enters the castle to find his father, and arrives at the Hearth.
+5. **The hunt.** Rowan, the hero of the game, weeks away from home and in his hunting gear (which he wears until he puts on what he finds in the tower), sees the room at the top of the tower blown open from across the valley. Nothing shows who caused it.
+6. **The prince.** Only now does anyone say king, queen or prince, always with the names, so that the player finds out who Edric and Maren became. A day's journey later the castle comes into view and the camera climbs the whole height of its tower (the castle is about 145 m high to its tallest spires, the tower 251 m to the floor of the room at its top and about 350 m with its roof; both are drawn in `tools/bake_story.gd`). He finds the fortress overrun and fights up the street. The last defenders are digging toward the royal quarters, where Queen Maren was resting, and saw King Edric race up the tower. He enters the castle to find his father, and arrives at the Hearth.
 
 Nobody can die in it. Nothing on the screen explains what to do: a small light marks where the story leads, and the controls are under "How to fight" in the menus. The chapter reached is saved; the pause menu can skip it. Saves from before the story go straight to the Hearth.
 Settings has "Replay the intro" once the opening is over (at the title or the Hearth, not on a floor). A fresh hero plays it while the real one is set aside, so the save is not touched; it ends at the Hearth, or leave it from the pause menu.
-Words and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
+The ember hangs in a room like a lighthouse's lantern (`tower_lantern`). After the blast the same room stands broken (`tower_broken`), and the last battle on floor 100 is fought in it (`scripts/world/tower_top.gd`).
+Words, names and animals are in `scripts/data/story.gd`; what happens when is in `scripts/story/opening.gd`; the places are beside it (`outdoors.gd` is the open-air world the others build on, `folk.gd` the villagers).
 
 ## The loop
 
@@ -29,11 +30,11 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Defence:** dodge (last-moment = *Ember Time* slow motion), guard (last-moment = *Perfect Guard* and riposte). Red flashes cannot be guarded.
 - **Style rank D to SSS:** rewards variety; higher ranks raise Embers and loot quality.
 - **Enemies:** 5 mob types, 5 elite modifiers. Attack tokens keep crowds fair.
-- **Bosses:** 10, on every third floor. Butcher, Malgrave and Veyra hold floors 3, 6 and 9; from floor 13 each region ends with its own: Eirwen, the Winter Abbess (hides in ice pillars, breathes frost), Captain Orrin, the Drowned (drags you in with his anchor, sends waves to jump), the Archivist (puts out the lights and walks among copies), the Twin Shades (two at once), Old Mother Thorn (roots in lines, blooms that heal her), King Aurelian, the Gilded (a duel; perfect guards break his stance). The boss floors halfway through a region are rematches. From floor 49 each has a third phase with an attack more. The Shatterer waits on floor 100 with some of everyone's tricks; a short ending follows the first time he falls.
-- **Loot:** 6 tiers (Common, Magic, Rare, Epic, Legendary, Set), 9 legendary powers. Chest armor changes your character's body.
+- **Bosses:** 10, on every third floor. Butcher, Malgrave and Veyra hold floors 3, 6 and 9; from floor 13 each region ends with its own: Eirwen, the Winter Abbess (hides in ice pillars, breathes frost), Captain Orrin, the Drowned (drags you in with his anchor, sends waves to jump), the Archivist (puts out the lights and walks among copies), the Twin Shades (two at once), Old Mother Thorn (roots in lines, blooms that heal her), King Aurelian, the Gilded (a duel; perfect guards break his stance). The boss floors halfway through a region are rematches. From floor 49 each has a third phase with an attack more. The Shatterer waits on floor 100, in the broken room at the top of the great tower under the open sky, with some of everyone's tricks; a short ending follows the first time he falls.
+- **Loot:** Common 70%, Magic 15%, Rare 10%, Epic 4%, Legendary 1%, and Set pieces apart from these. A rarer tier is also stronger: on the same floor the worst of a tier beats the best of the one below. Legendaries exist from floor 10. Bosses never drop Common gear (Magic 50%, Rare 33%, Epic 13%, Legendary 3%). Magic find and style rank raise the odds. The hero starts in Hunting Gear: damage on the weapons, armor on the leathers, nothing else. 9 legendary powers. Chest armor changes your character's body.
 - **Sets:** 8 of them (two per armor type) with 2, 4 and 5-piece bonuses, in five slots: helm, chest, gloves, boots, amulet. Two are built around room hazards. They drop from floor 20, about 3 pieces a floor, and lean toward the set you wear most: a full set takes about 4 floors, one you have picked out about 6.
-- **Progression:** 5 attributes, 6 active and 8 passive skills, forge tempering to +10, property reforging, salvage.
-- **Floors:** endless, procedurally generated. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100.
+- **Progression:** 5 attributes, 6 active and 8 passive skills (a point at the Hearth teaches one; using it earns the experience that ranks it up, and passives learn from every kill), forge tempering to +10, property reforging, salvage.
+- **Floors:** endless, procedurally generated. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100. Mobs deal half damage on floors 1 to 10 (`GENTLE` in `foes.gd`); bosses do not.
 - **Regions:** a new look every 6 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court. From floor 49 the hero passes through them again in ruins: darker, more broken, the light changed. Floors 97 to 100 are the Shattered Heart. Past 100 the ruined regions and their bosses go round again.
 - **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
 
@@ -112,7 +113,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 ## Credits
 
-Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). All audio is synthesised by `tools/synth_audio.py`.
+Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). Wolves, the rat and footsteps were made with Stable Audio 3 Small SFX on a local machine (`tools/gen_sounds.py`, cut by `tools/cut_sounds.py`); all other audio is synthesised by `tools/synth_audio.py` and `tools/synth_story.py`.
 
 ## Changing the look
 
@@ -125,7 +126,8 @@ python3 tools/make_surfaces.py keep marble glass   # redraw only these surfaces;
 godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions, and what the bosses carry
 godot --headless --path . -s tools/bake_art.gd -- bosses  # only what the bosses carry, wear and raise from the floor (tools/bake_bosses.gd)
 godot --headless --path . -s tools/bake_art.gd -- story   # only the village, the mountain, the fortress and the animals (tools/bake_story.gd)
-python3 tools/synth_story.py                       # the wolves' voices -> assets/audio
+python3 tools/synth_story.py                       # the sound of the ember brightening -> assets/audio
+uv run --with numpy --with scipy tools/cut_sounds.py /tmp/takes    # wolves and footsteps from the takes of tools/gen_sounds.py -> assets/audio
 ```
 
 Inventory pictures are renders in `assets/gear`. After changing gear models or adding an item kind (`Loot.art_id` names them), refresh them; this one needs a window:
@@ -136,6 +138,8 @@ godot --headless --import
 ```
 
 The in-game menus are cut from the title screen's stone. After changing `assets/title`, run `godot --headless --path . -s tools/make_menu_art.gd` to refresh `assets/menu`. Menu colours, buttons and sliders are in `scripts/ui/ui.gd`; the doorway is `scripts/ui/menu_frame.gd` and `shaders/menu_frame.gdshader`.
+
+A footstep is chosen by the ground (`underfoot()` in `world.gd` and `outdoors.gd`): dirt, grass, stone or wood, 4 takes of each.
 
 The game only loads `assets/baked` and `assets/surfaces`; the KayKit folders are bake inputs and are left out of builds.
 Palette, lighting, walls, floor, props, breakables and landmark of each region, and what changes when it is in ruins, are in `scripts/data/looks.gd`. The pieces themselves (bookshelves, roots, marble, ice, landmarks) are built in `tools/bake_looks.gd`. Keep floors and light away from red: attack warnings are orange-red and must stand out.

@@ -223,6 +223,7 @@ func _lane_from(from: Vector3, yaw: float, length: float) -> Dictionary:
 	var p := Vector2(from.x, from.z)
 	for axis in 2:
 		if absf(d[axis]) > 0.001: length = minf(length, maxf(((a.end if d[axis] > 0.0 else a.position)[axis] - p[axis]) / d[axis], 1.0))
+	while length > 1.0 and not _world().walkable(from + Vector3(d.x, 0, d.y) * (length - 0.3)): length -= 0.5      # a slanting side
 	return {"from": Vector3(from.x, 0, from.z), "yaw": yaw, "len": length}
 
 
@@ -284,7 +285,7 @@ func _special(dmg: float) -> void:
 				for i in count:
 					var yaw := _face + deg_to_rad(_atk.spread) * (i / (count - 1.0) - 0.5)
 					var c := _clamp_pt(global_position) + Vector3(sin(yaw), 0, cos(yaw)) * far
-					if arena().has_point(Vector2(c.x, c.z)): _zone(c, 2.1, 0.75 + 0.26 * row, dmg)
+					if arena().has_point(Vector2(c.x, c.z)) and _world().walkable(c): _zone(c, 2.1, 0.75 + 0.26 * row, dmg)
 		"cage":
 			var c := _clamp_pt(p.global_position)
 			for i in int(_atk.n):
@@ -444,6 +445,9 @@ func _run_waves(dt: float) -> void:
 		var at := _wave_at(w, start + side * gone)
 		w.node.global_position = at
 		w.node.scale.y = clampf(w.t, 0.05, 1.0) * 1.05
+		w.node.scale.x = maxf(wide * _world().span(start + side * gone, w.axis, a), 0.1)
+		w.mark.node.scale.z = w.node.scale.x * 0.5
+		w.mark.mat.set_shader_parameter("size", Vector2(WAVE_DEPTH, w.node.scale.x * 0.5))
 		w.mark.node.global_position = at + Vector3.UP * 0.12
 		w.mark.mat.set_shader_parameter("progress", 1.0)
 		if randf() < dt * 30.0: Game.fx.burst(at + (Vector3(0, 1.0, randf() - 0.5) if w.axis == 0 else Vector3(randf() - 0.5, 1.0, 0)) * Vector3(wide, 1, wide), Color(0.8, 1.0, 0.95) if not data.has("glow") else data.glow, 5, 4.0, 1.5, 0.5)

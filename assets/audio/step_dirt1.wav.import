@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b7gmtbd8ueh4e"
-path="res://.godot/imported/howl.wav-7a20ec50e01485a01e2511dab91cdd06.sample"
+uid="uid://ca0gpg0ldu5bt"
+path="res://.godot/imported/step_dirt1.wav-5907f771954b7f0f6a11066d838eb281.sample"
 
 [deps]
 
-source_file="res://assets/audio/howl.wav"
-dest_files=["res://.godot/imported/howl.wav-7a20ec50e01485a01e2511dab91cdd06.sample"]
+source_file="res://assets/audio/step_dirt1.wav"
+dest_files=["res://.godot/imported/step_dirt1.wav-5907f771954b7f0f6a11066d838eb281.sample"]
 
 [params]
 

@@ -17,6 +17,8 @@ const PERFECT_DODGE := 0.2
 const EMBER_TIME := 10.0
 const HAVEN_TIME := 20.0        ## Gravewalker's strength outlasts the hazard room by this long
 const CHARGE_EVERY := 6.0       ## Stormglass
+const STEPS := 4                ## takes of a footfall on each kind of ground
+const STEP_VOL := -12.5         ## three quarters as loud as the -10 dB they used to be
 const READY_EVERY := 10.0       ## Duskblade
 
 var hp := 100.0
@@ -388,9 +390,14 @@ func _st_move(dt: float) -> void:
 		_step_t -= dt * _vel.length()
 		if _step_t <= 0.0:
 			_step_t = 2.4
-			Sfx.play("step", -10.0, 0.2)
+			_footfall()
 	else:
 		model.loop("2H_Melee_Idle" if in_combat() and Game.weapon_class() == "great" else "Idle")
+
+
+func _footfall() -> void:
+	var on: String = Game.main.world.underfoot(global_position) if Game.main and Game.main.world else "stone"
+	Sfx.variant("step_%s" % on, STEPS, STEP_VOL)
 
 
 ## Shared action router. attack=can start attacks, evade=can dodge/guard/jump.
@@ -572,7 +579,7 @@ func _strike() -> void:
 	if move.ring > 0.0:
 		Game.fx.ring(global_position + fwd * 0.8, move.ring, Color(1.0, 0.6, 0.25))
 		Game.fx.burst(global_position + fwd, Color(0.8, 0.5, 0.3), 14, 8.0, 1.4, 0.4, Vector3.UP, 80.0, 16.0)
-		Game.camera.shake(0.45)
+		Game.camera.jolt(0.28)
 		Sfx.play("explode", -9.0, 0.1, 1.3)
 	if move.fin and _hit_i == move.hits.size() - 1 and Game.has_power("wave"):
 		_shoot_wave(1.2, 0.0)
@@ -582,7 +589,7 @@ func _strike() -> void:
 	if move_id == "plunge": _air_hits = 0
 	if any:
 		Game.hitstop(0.085 if move.heavy or move.fin else 0.035)
-		Game.camera.shake(0.32 if move.heavy or move.fin else 0.13)
+		Game.camera.jolt(0.2 if move.heavy or move.fin else 0.08)
 		if move.heavy: Game.camera.kick(2.5)
 		Game.vibrate(28 if move.heavy else 10)
 		if move_id == "launch" and Input.is_action_pressed("heavy"):
@@ -987,7 +994,7 @@ func _ember_form() -> void:
 	_set_state(S.MOVE)
 	Sfx.play("ignite")
 	Game.hitstop(0.15)
-	Game.camera.shake(0.8)
+	Game.camera.jolt(0.5)
 	Game.fx.explosion(global_position, 7.0)
 	Game.hud.banner("EMBER ASCENDANT", Color(1.0, 0.5, 0.15))
 	model.play("Cheer", 1.8)
@@ -1012,6 +1019,7 @@ func _use_skill(i: int) -> bool:
 		Sfx.play("deny", -8.0)
 		return false
 	cds[i] = Skills.ACTIVE[id].cd * (1.0 - Game.stats.cdr)
+	Game.train(id, Skills.ACTIVE[id].cd)
 	_skill = id
 	_skill_i = 0
 	_skill_x = 2.0 if _charged else 1.0
@@ -1055,7 +1063,7 @@ func _st_skill(dt: float) -> void:
 			if _step(0.2):
 				Game.fx.explosion(global_position, 6.5)
 				Sfx.play("explode")
-				Game.camera.shake(0.6)
+				Game.camera.jolt(0.38)
 				area(global_position, 6.5, _skill_mult("nova"), {"id": "nova", "skill": true, "pz": 45.0, "kbf": 11.0, "burn": true})
 			done = 0.5
 		"hook":
@@ -1170,6 +1178,7 @@ func _discharge() -> void:
 func on_kill(f: Foe) -> void:
 	if _free_dodge(): _crit_t = minf(10.0, _crit_t + 1.5)
 	add_style("kill_" + f.kind, 12.0)
+	for id: String in Skills.PASSIVE: Game.train(id, Skills.KILL_XP)
 	if Game.set_active("warlord"):
 		_warlord = mini(10, _warlord + 1)
 		_warlord_t = 8.0

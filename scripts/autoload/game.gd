@@ -46,26 +46,28 @@ func _ready() -> void:
 
 
 ## What the prince has on until he finds armour in the tower.
-const HUNTING_CLOTHES := {"cls": "leather", "model": "Rogue_Hooded", "name": "Hunting Leathers", "look": "prince"}
+const HUNTING_CLOTHES := {"cls": "leather", "model": "Rogue_Hooded", "name": "Hunting Leathers", "look": "prince", "gear": "hunting"}
+## All he sets out with: some armour, some damage and nothing else, a little less of either than the plainest thing in the tower.
+const HUNTING_ARMOR := 8.0
+const HUNTING_WEAPONS := {"weapon1": {"cls": "sword", "model": "sword_1handed", "name": "Hunting Sword", "damage": 10.0}, "weapon2": {"cls": "twin", "model": "dagger", "name": "Hunting Knives", "damage": 7.0}}
+const OLD_NAMES := {"Worn Longsword": "Hunting Sword", "Chipped Daggers": "Hunting Knives", "Hunting Leathers": "Hunting Leathers"}       # in saves from before it was called hunting gear
 
 
 # --- profile ---------------------------------------------------------------
 func new_profile() -> Dictionary:
 	var p := {"v": SAVE_VERSION, "seed": randi(), "level": 1, "embers": 0, "shards": 5, "points": 1, "attrs": {"str": 0, "dex": 0, "vit": 0, "end": 0, "flm": 0},
-		"skills": {"wave": 1, "hook": 1}, "slots": ["wave", "hook"], "equip": {}, "bag": [], "active": "weapon1", "max_floor": 1, "clears": {},
+		"skills": {"wave": 1, "hook": 1}, "skill_xp": {}, "slots": ["wave", "hook"], "equip": {}, "bag": [], "active": "weapon1", "max_floor": 1, "clears": {},
 		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "ended": false, "tutorial": 0, "story": "", "settings": SETTINGS.duplicate()}
 	var r := RandomNumberGenerator.new()
 	r.seed = p.seed
-	for c: Array in [["weapon1", "sword", "sword_1handed", "Worn Longsword"], ["weapon2", "twin", "dagger", "Chipped Daggers"]]:
+	for s: String in HUNTING_WEAPONS:
+		var h: Dictionary = HUNTING_WEAPONS[s]
 		var w := Loot.generate(r, 1, Loot.COMMON, "weapon")
-		w.cls = c[1]
-		w.model = c[2]
-		w.name = c[3]
-		w.base = {"damage": Loot.WEAPONS[c[1]].dmg}
-		p.equip[c[0]] = w
+		w.merge({"cls": h.cls, "model": h.model, "name": h.name, "base": {"damage": h.damage}, "gear": "hunting"}, true)
+		p.equip[s] = w
 	var ch := Loot.generate(r, 1, Loot.COMMON, "chest")
 	ch.merge(HUNTING_CLOTHES, true)
-	ch.base = {"armor": 15.0, "hp": 10.0}
+	ch.base = {"armor": HUNTING_ARMOR}
 	p.equip["chest"] = ch
 	return p
 
@@ -151,6 +153,10 @@ func sanitize(d: Dictionary) -> Dictionary:
 	for it: Dictionary in items:
 		for k in ["rarity", "ilvl", "plus"]: it[k] = int(it[k])
 		if it.name == "Dented Cuirass": it.merge(HUNTING_CLOTHES, true)       # what a new hero wore before the story had him out hunting
+		if OLD_NAMES.has(it.name) and it.affixes.is_empty():
+			it.name = OLD_NAMES[it.name]
+			it.gear = "hunting"
+			it.base.erase("hp")
 	var s := SETTINGS.duplicate()
 	s.merge(out.settings, true)
 	for k in ["quality", "autosalvage"]: s[k] = int(s[k])
@@ -295,14 +301,32 @@ func level_up(attr: String) -> bool:
 	return true
 
 
-func rank_skill(id: String) -> bool:
-	if profile.points < 1 or profile.skills.get(id, 0) >= Skills.MAX_RANK:
+## Learning takes a point; every rank after that has to be earned with train().
+func learn_skill(id: String) -> bool:
+	if profile.points < 1 or profile.skills.get(id, 0) > 0:
 		return false
 	profile.points -= 1
-	profile.skills[id] = profile.skills.get(id, 0) + 1
+	profile.skills[id] = 1
 	recompute()
 	save_game()
 	return true
+
+
+## Experience for a skill that was put to use. Those not learned yet, or mastered, gain none.
+func train(id: String, xp: float) -> void:
+	var rank: int = profile.skills.get(id, 0)
+	if rank < 1 or rank >= Skills.MAX_RANK: return
+	xp += profile.skill_xp.get(id, 0.0)
+	var was := rank
+	while rank < Skills.MAX_RANK and xp >= Skills.need(rank):
+		xp -= Skills.need(rank)
+		rank += 1
+	profile.skill_xp[id] = xp if rank < Skills.MAX_RANK else 0.0
+	if rank == was: return
+	profile.skills[id] = rank
+	recompute()
+	toast.emit("%s reaches rank %d" % [Skills.ACTIVE.get(id, Skills.PASSIVE.get(id)).name, rank], Color(1.0, 0.75, 0.35))
+	Sfx.play("levelup", -8.0, 0.0, 1.2)
 
 
 func gain_embers(n: int) -> void:

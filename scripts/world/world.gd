@@ -4,7 +4,10 @@ extends Node3D
 
 const T := 4.0
 
+const FOOTING := {"floor_dirt": "dirt", "floor_planks": "wood"}      # everything else is hard
+
 var tiles := {}
+var _carpets := {}                          # tile -> [[middle of a length of carpet, does it run along x]]
 var theme := {}
 var rng := RandomNumberGenerator.new()
 var dress := RandomNumberGenerator.new()     # dice for looks alone, so that they never change what a floor holds
@@ -42,6 +45,23 @@ func tile_at(p: Vector3) -> Vector2i:
 
 func walkable(p: Vector3) -> bool:
 	return tiles.has(tile_at(p))
+
+
+## Is this tile under the open sky, with no wall or pier of its look? (dungeon.gd, floor 100)
+func open_air(_t: Vector2i) -> bool: return false
+
+
+## The masonry and flagstones here.
+func wall_at(_t: Vector2i) -> String: return theme.wall
+func floor_at(_t: Vector2i) -> String: return theme.floor
+
+
+## What a foot falls on here, by the sound of it: dirt, grass, stone or wood (assets/audio/step_*).
+func underfoot(p: Vector3) -> String:
+	var t := tile_at(p)
+	for c: Array in _carpets.get(t, []):          # deep pile swallows a step
+		if absf(p.z - c[0].z if c[1] else p.x - c[0].x) < 1.1: return "dirt"
+	return FOOTING.get(theme.path if tiles.get(t, 0) == -1 else theme.floor, "stone")
 
 
 func chunk_of(t: Vector2i) -> Vector2i:
@@ -137,11 +157,11 @@ func build_tiles() -> void:
 	for t: Vector2i in tiles:
 		lo = lo.min(t)
 		hi = hi.max(t)
-		var id: String = theme.floor
+		var id: String = floor_at(t)
 		var r := rng.randf()
 		if tiles[t] == -1: id = theme.path
-		elif r < 0.06 and theme.grates and t not in _stair_tiles: id = "floor_tile_big_grate"
-		if t in _pit_tiles: continue
+		elif r < 0.06 and theme.grates and not open_air(t) and t not in _stair_tiles: id = "floor_tile_big_grate"
+		if t in _pit_tiles or id == "": continue
 		batch(id, t, Transform3D(Basis.IDENTITY, pos(t)))      # unrotated: the flagstones run on from tile to tile
 	var size := Vector2(hi - lo + Vector2i.ONE) * T
 	_floor_slab(Rect2(Vector2(lo) * T, size).grow(4.0))
@@ -156,7 +176,7 @@ func build_tiles() -> void:
 			var kind := "rib" if posmod(t.x + t.y, 3) == 0 else ("plain" if r < 0.6 else ("niche" if r < 0.86 else "ruin"))
 			if _arches.has([t, d]): continue
 			if dress.randf() < theme.ruin_walls: kind = "ruin"
-			_walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
+			if not open_air(t): _walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
 			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			corners[t + c] = true
@@ -164,6 +184,7 @@ func build_tiles() -> void:
 		var n := 0
 		for o in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
 			if tiles.has(c + o): n += 1
+			if open_air(c + o): n -= 9
 		if n == 3:
 			batch("pier", c, Transform3D(Basis.IDENTITY, Vector3(c.x * T, 0, c.y * T)))
 			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)), body)
@@ -225,14 +246,14 @@ func seal_stairs() -> void:
 	box(Vector3(_pit.size.x, 2, _pit.size.y), Transform3D(Basis.IDENTITY, Vector3(c.x, -1.0, c.y)), _lid)
 	for t in _pit_tiles:
 		var m := MeshInstance3D.new()
-		m.mesh = Art.mesh(theme.floor)
+		m.mesh = Art.mesh(floor_at(t))
 		m.material_override = _stone()
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.position = pos(t)
 		_lid.add_child(m)
 	var edge := (stairs.down as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -STAIR_RUN.down))
 	var wall := MeshInstance3D.new()
-	wall.mesh = Art.mesh("wall_%s_plain" % theme.wall)
+	wall.mesh = Art.mesh("wall_%s_plain" % wall_at(_pit_tiles[0]))
 	wall.material_override = _stone()
 	wall.transform = edge
 	_lid.add_child(wall)
@@ -248,7 +269,8 @@ func open_stairs(kind: String) -> void:
 	var node := Node3D.new()
 	node.transform = xf
 	add_child(node)
-	_stair_part(node, "stairs_%s_%s" % [kind, theme.wall], Vector3.ZERO)
+	var stone := wall_at(_pit_tiles[0]) if kind == "down" else theme.wall as String
+	_stair_part(node, "stairs_%s_%s" % [kind, stone], Vector3.ZERO)
 	var l := OmniLight3D.new()
 	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.2)
 	l.omni_range = 7.5
@@ -261,7 +283,7 @@ func open_stairs(kind: String) -> void:
 		_passage(xf * Transform3D(Basis.IDENTITY, Vector3(0, -1.9, -7.5)))
 		_far_room(node, Vector3(0, -1.9, -15.1), 2.2)
 		for k: float in [-1.0, 1.0]:          # braziers low enough to be seen through the arch from the room above
-			_stair_part(node, "post_" + theme.wall, Vector3(k * 0.95, -1.9, -10.5), 0.6)
+			_stair_part(node, "post_" + stone, Vector3(k * 0.95, -1.9, -10.5), 0.6)
 			var f := _fire(0.8)
 			node.add_child(f)
 			f.position = Vector3(k * 0.95, -1.1, -10.5)
@@ -274,7 +296,7 @@ func open_stairs(kind: String) -> void:
 		for k: float in [-1.0, 1.0]:
 			box(Vector3(0.5, 4.5, 8.0), xf * Transform3D(Basis.IDENTITY, Vector3(k * 1.85, -1.35, -4.0)), props)
 			var p := Vector3(k * 2.5, 0, 0.1)
-			_stair_part(node, "post_" + theme.wall, p)
+			_stair_part(node, "post_" + stone, p)
 			box(Vector3(1.0, 1.4, 1.0), xf * Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.7))
 			var f := _fire(1.0)
 			node.add_child(f)
@@ -369,7 +391,7 @@ func flush() -> void:
 			for i in list.size(): mm.set_instance_transform(i, list[i])
 			var mi := MultiMeshInstance3D.new()
 			mi.multimesh = mm
-			var stone := id.begins_with("floor") or id.begins_with("wall") or id.begins_with("pier") or id.begins_with("post")
+			var stone := id.begins_with("floor") or id.begins_with("wall") or id.begins_with("pier") or id.begins_with("post") or id.begins_with("top_")
 			mi.material_override = _stone() if stone else Art.material("prop", theme.tint)
 			if id.begins_with("floor") or id.begins_with("bits") or id.begins_with("carpet"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.add_child(mi)

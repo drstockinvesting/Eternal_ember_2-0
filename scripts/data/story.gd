@@ -1,7 +1,9 @@
 class_name Story
 extends RefCounted
 ## The opening: its chapters, every word spoken in it, and the animals of the mountain. How it plays is in scripts/story/opening.gd.
-## Nobody has a name yet, and three things must not be given away here: who the boy becomes, what broke the ember, and what became of the queen.
+## Edric and Maren are the boy and the girl; Rowan is their son. Nobody is called king, queen or prince before Rowan is home again: that is where the
+## player is to put the names together. Three things must not be given away here: who Edric becomes, what broke the ember, and what became of Maren.
+## Many of these lines are the author's own (commit edcc365). Do not reword those.
 
 const DONE := "done"
 ## Chapters in order. The save remembers the one being played.
@@ -9,38 +11,42 @@ const CHAPTERS: Array[String] = ["village", "mountain", "cave", "hunt", "prince"
 const PLACES := {"village": "The village", "mountain": "The mountain path", "cave": "The cave", "hunt": "The hunting camp", "prince": "The road home"}
 
 ## Lines are [who, what]. "" = no name shown.
-const BOY := "The boy"
-const GIRL := "The girl"
-const PRINCE := "The prince"
+const BOY := "Edric"
+const GIRL := "Maren"
+const PRINCE := "Rowan"
+const MOTHER := "Maren's mother"
 const CAPTAIN := "Captain of the guard"
 
-const OVERHEARD: Array[String] = ["She should have been back by now...", "It's only mushrooms. She knows the way."]
+const OVERHEARD: Array[String] = ["Maren should have been back by now...", "It's only mushrooms. She knows the way."]
 const VILLAGE: Array[Array] = [
-	["Her mother", "My daughter went up the mountain at first light, for mushrooms. She should have been back a long time ago."],
+	[MOTHER, "My daughter went up the mountain at first light, for mushrooms. She should have been back a long time ago."],
 	["The woodcutter", "There are wolves up there. Bold ones. I've stopped cutting past the second bend to stay clear of them."],
-	[BOY, "Which way did she go?"],
-	["Her mother", "The high path, to the old cave. She says the best ones grow there."],
+	[BOY, "Which way did Maren go?"],
+	[MOTHER, "The high path, to the old cave. She says the best ones grow there."],
 	["The woodcutter", "The men are out working in the fields until dark. What can we do until then?"],
 	[BOY, "Dark is a long way off. I'll go now."],
+	[MOTHER, "Bless you, Edric. Bring my Maren home."],
 	["The woodcutter", "...Then take my walking stick, at least. The mountain can get pretty steep."]]
 ## Said once by whoever the boy stops to talk to on his way round.
 const GOSSIP := {
-	"smith": ["The farmer", "Lost? You've lived here all your life. If it's news you want, they're all at the well."],
-	"child": ["A child", "She said she'd bring me the biggest mushroom on the mountain!"],
-	"after": ["The farmer", "Up the mountain, with a stick? You've more heart than sense, lad."]}
+	"smith": ["The farmer", "Lost, Edric? You've lived here all your life. If it's news you want, they're all at the well."],
+	"child": ["A child", "Maren said she'd bring me the biggest mushroom on the mountain!"],
+	"after": ["The farmer", "Up the mountain, with a stick? You've more heart than sense, Edric."]}
 
-const BASKET := "Her basket. She's close."
+const BASKET := "Maren's basket. She's close."
+const CORNERED: Array[String] = ["Get away! Get away from me!", "Edric! The light in the rock... it's getting brighter!"]
+const DOWN: Array[String] = ["Get up, Edric! Please, get up!", "How is he still standing...?"]
 const RESCUE: Array[Array] = [
-	[BOY, "It's over. Are you okay?"],
-	[GIRL, "I... I think so. You came all the way up here with a stick?"],
-	[GIRL, "Wait. Behind you!"]]
+	[BOY, "It's over. Are you okay, Maren?"],
+	[GIRL, "Edric... I think so. You came all the way up here with a stick?"],
+	[GIRL, "Edric, behind you!"]]
 const AFTER: Array[Array] = [
 	[GIRL, "There was blood everywhere. Nobody gets up from that."],
 	[BOY, "I don't know."],
 	[GIRL, "That...ember...it's following you."]]
 
 ## Three pictures, a few seconds each.
-const RISE: Array[String] = ["The ember followed them home.", "Around its light, the village became a small kingdom.", "The kingdom became a mighty fortress, and its tallest tower held the ember."]
+const RISE: Array[String] = ["The ember followed Edric and Maren home.", "Around its light, the village became a small kingdom.", "The kingdom became a mighty fortress, and its tallest tower held the ember."]
 
 const HUNT := "Three weeks out. I should start for home tomorrow."
 const BLAST := "That was home..."
@@ -55,9 +61,10 @@ const RESISTANCE: Array[Array] = [
 	[CAPTAIN, "The queen has been resting in the royal quarters. We're trying to clear the path there now. It's all come down. Big, heavy stones, right across the way."],
 	["A hunter", "I will stay here and help remove the rubble. I hope she's ok!"],
 	[CAPTAIN, "The last we saw the king, he was racing up the tower. We sent guards, but none have returned."],
+	["A hunter", "That's King Edric for you. He once went up a mountain with nothing but a stick, to find Queen Maren. He never did wait for help."],
 	[PRINCE, "I'm going to look for my father. Get to my mother."],
 	[CAPTAIN, "We won't stop digging till we reach her. Go!"]]
-const DIGGING := "Go on, my prince! We'll get through to her."
+const DIGGING := "Go on, Prince Rowan! We'll get through to Queen Maren."
 
 ## Animals. Same fields as Foes.MOBS; "shy" ones never attack.
 const BEASTS := {

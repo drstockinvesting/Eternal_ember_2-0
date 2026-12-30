@@ -130,7 +130,10 @@ func ignite(total: float) -> void:
 
 
 func damage_value() -> float:
-	return data.dmg * (1.7 if boss else 2.0) * Foes.dmg_scale(level) * (1.3 if not elite.is_empty() else 1.0)
+	return data.dmg * (1.7 if boss else 2.0) * Foes.dmg_scale(level) * (1.3 if not elite.is_empty() else 1.0) * _mercy()
+
+
+func _mercy() -> float: return 1.0 if boss else Foes.mercy(level)
 
 
 func _yaw_to(p: Vector3) -> float:
@@ -388,7 +391,7 @@ func _fire() -> void:
 	var dmg: float = damage_value() * _atk.dmg
 	match _atk.kind:
 		"melee":
-			Sfx.play_at("swing_heavy" if boss or data.poise > 30.0 else "swing%d" % randi_range(1, 3), global_position, -6.0)
+			_swing_sound()
 			var d := p.global_position - global_position
 			var dy := d.y
 			d.y = 0.0
@@ -580,6 +583,9 @@ func yank(to: Vector3) -> void:
 	d.y = 0.0
 	_kb = d.normalized() * sqrt(2.0 * 26.0 * maxf(d.length(), 0.0))
 	model.play("Hit_B", 0.8, 0.03)
+
+
+func _swing_sound() -> void: Sfx.play_at("swing_heavy" if boss or data.poise > 30.0 else "swing%d" % randi_range(1, 3), global_position, -6.0)
 
 
 ## The sound of it hitting the floor.

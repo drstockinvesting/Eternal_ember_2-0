@@ -31,6 +31,11 @@ func _ready() -> void:
 	cam.make_current()
 
 
+## The hero's own blows: a light knock, which does not build up however fast they fall.
+func jolt(amount: float) -> void:
+	_trauma = maxf(_trauma, minf(1.0, amount * float(Game.setting("shake"))))
+
+
 func shake(amount: float) -> void:
 	_trauma = minf(1.0, _trauma + amount * float(Game.setting("shake")))
 

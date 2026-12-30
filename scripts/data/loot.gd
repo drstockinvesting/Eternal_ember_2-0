@@ -6,8 +6,12 @@ enum { COMMON, MAGIC, RARE, EPIC, LEGENDARY, SET }
 const RARITY: Array[String] = ["Common", "Magic", "Rare", "Epic", "Legendary", "Set"]
 const COLORS: Array[Color] = [Color("c9c4b8"), Color("5b9dff"), Color("ffd84a"), Color("b65cff"), Color("ff7a1f"), Color("3ddc84")]
 const AFFIX_COUNT: Array[int] = [0, 1, 3, 4, 4, 3]
-const RARITY_MULT: Array[float] = [1.0, 1.08, 1.18, 1.3, 1.45, 1.3]      # a set piece is an Epic at heart: its strength is the set
-const WEIGHTS: Array[float] = [52.0, 30.0, 13.0, 2.6, 0.5]       # sets have odds of their own: SET_SHARE
+## A rarer tier is also a better one: with ROLL as narrow as it is, the worst of a tier beats the best of the tier below on the same floor.
+const RARITY_MULT: Array[float] = [1.0, 1.1, 1.2, 1.32, 1.45, 1.32]      # a set piece is an Epic at heart: its strength is the set
+const ROLL := Vector2(0.96, 1.04)          # luck in the damage or armour of one piece
+const LEGENDARY_FROM := 10                 # there are none above this floor
+## Per cent of drops, Common to Legendary, for a hero without Magic Find or style. Where a tier is left out, the others share its part.
+const WEIGHTS: Array[float] = [70.0, 15.0, 10.0, 4.0, 1.0]       # sets have odds of their own: SET_SHARE
 const SLOTS: Array[String] = ["weapon1", "weapon2", "helm", "chest", "gloves", "boots", "amulet", "ring"]
 const SLOT_NAMES := {"weapon1": "Weapon I", "weapon2": "Weapon II", "helm": "Helm", "chest": "Chest", "gloves": "Gloves",
 	"boots": "Boots", "amulet": "Amulet", "ring": "Ring", "weapon": "Weapon"}
@@ -121,7 +125,7 @@ static func roll_rarity(rng: RandomNumberGenerator, magic_find := 0.0, floor_rar
 	var w: Array[float] = []
 	var total := 0.0
 	for i in WEIGHTS.size():
-		var v: float = 0.0 if i < floor_rarity else WEIGHTS[i] * (1.0 if i == 0 else 1.0 + magic_find * (1.0 + 0.35 * i))
+		var v: float = 0.0 if i < floor_rarity or (i == LEGENDARY and ilvl < LEGENDARY_FROM) else WEIGHTS[i] * (1.0 if i == 0 else 1.0 + magic_find * (1.0 + 0.35 * i))
 		w.append(v)
 		total += v
 	var r := rng.randf() * total
@@ -155,7 +159,7 @@ static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot :
 			var w: Dictionary = WEAPONS[it.cls]
 			it.model = w.models.keys()[rng.randi() % w.models.size()]
 			base_name = w.models[it.model][rng.randi() % w.models[it.model].size()]
-			it.base["damage"] = snappedf(w.dmg * pow(1.13, ilvl - 1) * mult * rng.randf_range(0.93, 1.08), 0.1)
+			it.base["damage"] = snappedf(w.dmg * pow(1.13, ilvl - 1) * mult * rng.randf_range(ROLL.x, ROLL.y), 0.1)
 		"amulet":
 			base_name = JEWELS.amulet[rng.randi() % 3]
 			it.base["hp"] = _roll("hp", ilvl, rng, mult)
@@ -169,7 +173,7 @@ static func generate(rng: RandomNumberGenerator, ilvl: int, rarity := -1, slot :
 		var a: Dictionary = ARMORS[it.cls]
 		it.model = a.model
 		base_name = a[slot][rng.randi() % a[slot].size()]
-		it.base["armor"] = roundf(a.armor * SLOT_ARMOR[slot] * pow(1.11, ilvl - 1) * mult * rng.randf_range(0.92, 1.08))
+		it.base["armor"] = roundf(a.armor * SLOT_ARMOR[slot] * pow(1.11, ilvl - 1) * mult * rng.randf_range(ROLL.x, ROLL.y))
 		if slot == "chest":
 			it.base[a.bonus[0]] = a.bonus[1]
 	# Affixes: no duplicates
@@ -232,6 +236,10 @@ static func reroll_cost(it: Dictionary) -> Dictionary:
 
 static func salvage_value(it: Dictionary) -> int:
 	return [1, 2, 4, 8, 16, 16][it.rarity] + int(it.plus) * 2
+
+
+## What an item says it is: its tier, or that it is only what the prince had with him.
+static func label(it: Dictionary) -> String: return "Hunting Gear" if it.get("gear", "") == "hunting" else RARITY[it.rarity]
 
 
 ## Rough single-number power used for "better?" arrows and auto-salvage decisions.

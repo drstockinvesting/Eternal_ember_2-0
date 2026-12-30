@@ -2,11 +2,14 @@ class_name Beast
 extends Foe
 ## An animal (Story.BEASTS). Fights like any foe, on four legs. Shy ones only keep out of reach.
 
+const TAKES := {"growl": 3, "snarl": 3, "bite": 3, "yelp": 3}       ## how many of each there are, to choose from by chance
+
 var held := false             ## stands where it is and does nothing: the story has it
 var quarry := Vector3.INF     ## what it has cornered: it keeps its place and has eyes for nothing else until it is struck
 var _bolt_t := 0.0
 var _post := Vector3.ZERO      # its place in the ring
 var _snap_t := 0.0
+var _growl_t := randf_range(1.5, 5.0)
 var _home := Vector3.ZERO
 
 
@@ -27,6 +30,24 @@ func _ready() -> void:
 
 
 func _thud() -> String: return "land"
+
+
+## Its voice. Takes are in assets/audio (howl, growl, snarl, bite, yelp; alpha_* for the great wolf), made by tools/gen_sounds.py and cut_sounds.py.
+func _call(what: String, vol := 0.0, pitch_var := 0.07) -> void:
+	if kind == "rat":
+		if what == "yelp": Sfx.play_at("squeak", global_position, vol - 6.0, 0.12)
+		return
+	Sfx.play_at("%s%s%d" % ["alpha_" if kind == "alpha" and what != "yelp" else "", what, randi_range(1, TAKES[what])], global_position, vol, pitch_var, 0.6 if kind == "alpha" and what == "yelp" else 1.0)
+
+
+func _begin(a: Dictionary) -> void:
+	super(a)
+	_call("snarl", -3.0 if kind == "alpha" else -7.0)
+
+
+## The jaws, instead of a blade's whistle.
+func _swing_sound() -> void: _call("bite", -2.0)
+func _mercy() -> float: return 1.0          # not of the tower
 func _shy() -> bool: return data.get("shy", false)
 
 
@@ -39,6 +60,10 @@ func _chase(dt: float) -> void:
 		return
 	if not _shy():
 		super(dt)
+		_growl_t -= dt
+		if _growl_t <= 0.0:
+			_growl_t = randf_range(3.5, 8.0)
+			_call("growl", -8.0)
 		return
 	var p := Game.player.global_position
 	var away := global_position - p
@@ -77,7 +102,7 @@ func _menace(dt: float) -> void:
 	if _snap_t <= 0.0:
 		_snap_t = randf_range(2.6, 5.5)
 		model.play("Bite", 1.0, 0.15)
-		Sfx.play_at("growl", global_position, -11.0, 0.15, 1.25)
+		_call(["growl", "snarl", "bite"][randi() % 3], -9.0)
 	elif model.anim.current_animation != "Bite": model.loop("Idle_Combat", 1.2)
 
 
@@ -86,9 +111,12 @@ func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
 	if quarry != Vector3.INF:
 		quarry = Vector3.INF
 		_cd = randf_range(0.7, 1.2)
-	return super(dmg, crit, o)
+		_call("snarl", -4.0)
+	var left := super(dmg, crit, o)
+	if alive and state == S.STAGGER and kind == "wolf" and randf() < 0.4: _call("yelp", -8.0)
+	return left
 
 
 func _die() -> void:
 	super()
-	Sfx.play_at("yelp", global_position, -4.0, 0.12, 1.9 if _shy() else 0.6 if kind == "alpha" else 1.0)
+	_call("yelp", -3.0)
