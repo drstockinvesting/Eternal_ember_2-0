@@ -39,7 +39,7 @@ func enter(n: int) -> Dungeon:
 	var d: Dungeon = m.world
 	var r := d.rooms[d.layout.exit]
 	Game.player.restore()
-	var side: Vector3 = (d.stairs.down as Transform3D).basis.z
+	var side: Vector3 = (d.stairs.on as Transform3D).basis.z
 	Game.player.teleport(d.center(r) + side * 7.0, atan2(-side.x, -side.z))
 	Game.camera.snap(Game.player.global_position, atan2(side.x, side.z))
 	return d
@@ -170,7 +170,7 @@ func look(folder: String, which: Array) -> void:
 			f.phase = 2
 			for a: Dictionary in f.data.attacks:
 				if a.get("chained", false) and a.get("kind", "melee") not in ["leap", "lanes", "dash"]: continue
-				var side: Vector3 = (d.stairs.down as Transform3D).basis.z
+				var side: Vector3 = (d.stairs.on as Transform3D).basis.z
 				Game.player.teleport(d.center(d.rooms[d.layout.exit]) + side * 5.0, atan2(-side.x, -side.z))
 				Game.camera.snap(Game.player.global_position, atan2(side.x, side.z))
 				f.global_position = d.center(d.rooms[d.layout.exit]) - side * 2.0
@@ -394,7 +394,7 @@ func _tricks() -> void:
 		Input.parse_input_event(tap)
 		await get_tree().create_timer(1.0).timeout
 	await get_tree().create_timer(1.0).timeout
-	ok(not get_tree().paused and not Game.main._busy and (Game.main.world as Dungeon)._way_down > 0, "two presses later the way down stands open")
+	ok(not get_tree().paused and not Game.main._busy and (Game.main.world as Dungeon)._way_on > 0, "two presses later the way down stands open")
 	b = await face_off(100)
 	b._hurt(1e12)
 	await get_tree().create_timer(4.5).timeout

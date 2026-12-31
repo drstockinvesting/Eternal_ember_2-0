@@ -13,7 +13,7 @@ func build() -> void:
 		for y in 7: tiles[Vector2i(x, y)] = 0
 	for y in range(-2, 0):
 		for x in [3, 2, 4]: tiles[Vector2i(x, y)] = 0
-	plan_stairs("down", Vector2i(3, -2), Vector2i.UP)
+	plan_stairs("on", "up", Vector2i(3, -2), Vector2i.UP)
 	build_tiles()
 	for t: Array in [[Vector2i(1, 0), Vector2i.UP], [Vector2i(5, 0), Vector2i.UP], [Vector2i(0, 3), Vector2i.LEFT], [Vector2i(6, 3), Vector2i.RIGHT], [Vector2i(1, 6), Vector2i.DOWN], [Vector2i(5, 6), Vector2i.DOWN]]:
 		torch(t[0], t[1], t[0].y != 6)
@@ -56,10 +56,10 @@ func build() -> void:
 	_npc("Mage", wp, -0.9, "staff", "Idle")
 	add_interactable(wp + Vector3(-0.8, 0, 0.6), "Skills (Ysolde)", func() -> void: Game.main.open_menu("skills"), 3.2)
 	# Gate
-	open_stairs("down")
+	open_stairs("on")
 	batch("pier", Vector2i(2, -1), Transform3D(Basis.IDENTITY, Vector3(10.6, 0, -4.4)))
 	batch("pier", Vector2i(4, -1), Transform3D(Basis.IDENTITY, Vector3(17.4, 0, -4.4)))
-	add_interactable(stairs.down * Vector3(0, 0, -4.0), "Descend", func() -> void: Game.main.open_menu("gate"), 5.2)
+	add_interactable(stairs.on * Vector3(0, 0, -2.5), "Climb", func() -> void: Game.main.open_menu("gate"), 5.0)
 	flush()
 	spawn = Vector3(14, 0, 19.5)
 	Sfx.music("music_hub")

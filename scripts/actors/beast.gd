@@ -11,6 +11,7 @@ var _post := Vector3.ZERO      # its place in the ring
 var _snap_t := 0.0
 var _growl_t := randf_range(1.5, 5.0)
 var _home := Vector3.ZERO
+static var _hush := 0.0       # until then the pack leaves idle growls to whoever growled last, or seven of them never stop
 
 
 static func make(k: String, lvl := 1) -> Beast:
@@ -35,18 +36,32 @@ func _thud() -> String: return "land"
 ## Its voice. Takes are in assets/audio (howl, growl, snarl, bite, yelp; alpha_* for the great wolf), made by tools/gen_sounds.py and cut_sounds.py.
 func _call(what: String, vol := 0.0, pitch_var := 0.07) -> void:
 	if kind == "rat":
-		if what == "yelp": Sfx.play_at("squeak", global_position, vol - 6.0, 0.12)
+		if what == "yelp": Sfx.play_at("squeak", global_position, vol, 0.12)
 		return
 	Sfx.play_at("%s%s%d" % ["alpha_" if kind == "alpha" and what != "yelp" else "", what, randi_range(1, TAKES[what])], global_position, vol, pitch_var, 0.6 if kind == "alpha" and what == "yelp" else 1.0)
 
 
+## A sound made in passing, a good deal quieter than any blow.
+func _mutter(what: String, vol: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	if now < _hush: return
+	_hush = now + 1.1
+	_call(what, vol)
+
+
+## Throws its head back. The takes of a howl are the story's to play.
+func howl(speed := 1.0) -> void:
+	model.play("Howl", speed, 0.15)
+	_snap_t = 2.6 / speed + randf_range(0.5, 2.0)
+
+
 func _begin(a: Dictionary) -> void:
 	super(a)
-	_call("snarl", -3.0 if kind == "alpha" else -7.0)
+	_call("snarl", -9.0 if kind == "alpha" else -14.0)
 
 
 ## The jaws, instead of a blade's whistle.
-func _swing_sound() -> void: _call("bite", -2.0)
+func _swing_sound() -> void: _call("bite", -8.0)
 func _mercy() -> float: return 1.0          # not of the tower
 func _shy() -> bool: return data.get("shy", false)
 
@@ -63,7 +78,7 @@ func _chase(dt: float) -> void:
 		_growl_t -= dt
 		if _growl_t <= 0.0:
 			_growl_t = randf_range(3.5, 8.0)
-			_call("growl", -8.0)
+			_mutter("growl", -15.0)
 		return
 	var p := Game.player.global_position
 	var away := global_position - p
@@ -102,8 +117,9 @@ func _menace(dt: float) -> void:
 	if _snap_t <= 0.0:
 		_snap_t = randf_range(2.6, 5.5)
 		model.play("Bite", 1.0, 0.15)
-		_call(["growl", "snarl", "bite"][randi() % 3], -9.0)
-	elif model.anim.current_animation != "Bite": model.loop("Idle_Combat", 1.2)
+		var what: String = ["growl", "snarl", "bite"][randi() % 3]
+		_mutter(what, {"growl": -16.0, "snarl": -17.0, "bite": -14.0}[what])
+	elif model.anim.current_animation not in ["Bite", "Howl"]: model.loop("Idle_Combat", 1.2)
 
 
 ## Only now does it turn on whoever struck it.
@@ -111,12 +127,12 @@ func take_hit(dmg: float, crit: bool, o: Dictionary) -> float:
 	if quarry != Vector3.INF:
 		quarry = Vector3.INF
 		_cd = randf_range(0.7, 1.2)
-		_call("snarl", -4.0)
+		_call("snarl", -12.0)
 	var left := super(dmg, crit, o)
-	if alive and state == S.STAGGER and kind == "wolf" and randf() < 0.4: _call("yelp", -8.0)
+	if alive and state == S.STAGGER and kind == "wolf" and randf() < 0.4: _call("yelp", -14.0)
 	return left
 
 
 func _die() -> void:
 	super()
-	_call("yelp", -3.0)
+	_call("yelp", -9.0)

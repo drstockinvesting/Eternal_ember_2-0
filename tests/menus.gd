@@ -74,7 +74,7 @@ func run() -> void:
 	g._fade.visible = false
 	g._load_world(3)
 	await wait(0.6)
-	for n in ["pause", "gate", "portal", "climb", "settings", "controls", "hearth", "skills", "character", "forge"]:
+	for n in ["pause", "gate", "portal", "leave", "settings", "controls", "hearth", "skills", "character", "forge"]:
 		if m.current == "": g.open_menu(n)
 		else: m.open(n)
 		if n in ["character", "forge"]:
@@ -109,7 +109,7 @@ func run() -> void:
 	var f := m._gate_floor
 	await click(button("Previous floor"))
 	check(m._gate_floor == f - 1, "gate arrow changes the floor")
-	check(focus() is MenuEntry and focus().text == "Descend", "Descend stays chosen")
+	check(focus() is MenuEntry and focus().text == "Climb", "Climb stays chosen")
 	await click(button("Next floor"))
 	check(m._gate_floor == f, "and back")
 	Controls.pad = true
@@ -117,7 +117,7 @@ func run() -> void:
 	await act("ui_accept"); await wait(0.05)
 	check(focus() == button("Previous floor") and m._gate_floor == f - 1, "a gamepad stays on the arrow it pressed")
 	await act("ui_down")
-	check(focus().text == "Descend", "down from the arrows reaches Descend")
+	check(focus().text == "Climb", "down from the arrows reaches Climb")
 	# hearth and forge
 	m.open("hearth"); await wait(0.1)
 	var lv: int = Game.profile.level

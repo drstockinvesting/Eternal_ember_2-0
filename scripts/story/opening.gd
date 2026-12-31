@@ -356,10 +356,10 @@ func _play_mountain() -> void:
 	await _near(w.along(Mountain.BASKET), 7.0)
 	_basket_seen = true
 	Game.hud.say(Game.player, Story.BASKET, 4.0)
-	Sfx.play("howl_far", -5.0, 0.0)
+	Sfx.play("howl_far", -10.0, 0.0)
 	_goal(Mountain.MOUTH)
 	await _near(Mountain.MOUTH, 5.6)
-	Sfx.play("growl1", -4.0)
+	Sfx.play("growl1", -10.0)
 	_go("cave")
 
 
@@ -420,8 +420,8 @@ func _play_cave() -> void:
 	# Only watched: two and a half seconds of it
 	_hold()
 	Game.camera.show_from(Vector3(21.6, 2.5, 21.0), Cave.GIRL + Vector3(-0.5, 0.7, -1.0), 0.9)
-	Sfx.play("growl2", -2.0)
-	Sfx.play("snarl1", -6.0)
+	Sfx.play("growl2", -8.0)
+	Sfx.play("snarl1", -14.0)
 	await _wait(0.9)
 	Game.hud.say(_girl, Story.CORNERED[0], 2.4)
 	await _wait(1.7)
@@ -429,7 +429,8 @@ func _play_cave() -> void:
 	await _release()
 	# They have her cornered and pay him no heed. Each turns on him only when he strikes it.
 	await _until(func() -> bool: return _wolves.any(func(b: Variant) -> bool: return not is_instance_valid(b) or b.quarry == Vector3.INF))
-	Sfx.play("howl_pack", -4.0, 0.0)
+	Sfx.play("howl_pack", -9.0, 0.0)
+	for b: Variant in _wolves.filter(func(b: Variant) -> bool: return is_instance_valid(b) and b.quarry != Vector3.INF).slice(0, 3): b.howl(randf_range(0.6, 0.75))
 	Sfx.music("music_battle")
 	await _until(func() -> bool: return _left() <= PACK - 3)
 	Game.hud.say(_girl, Story.CORNERED[1], 4.0)
@@ -442,7 +443,7 @@ func _play_cave() -> void:
 	await _converse(Story.RESCUE, {Story.GIRL: _girl}, Cave.GIRL + Vector3(5.2, 2.3, 3.6), Cave.GIRL + Vector3(-0.2, 1.1, 1.4), func(i: int) -> void:
 		if i < Story.RESCUE.size() - 1: return
 		_girl.loop("Blocking")
-		Sfx.play("alpha_growl1", 0.0, 0.0)
+		Sfx.play("alpha_growl1", -6.0, 0.0)
 		Game.camera.shake(0.5))
 	_quiet()
 	await _great_wolf()
@@ -484,7 +485,7 @@ func _great_wolf() -> void:
 	Game.fx.ring(to, 5.0, Color(0.8, 0.7, 0.6))
 	Game.fx.burst(to, Color(0.5, 0.45, 0.4), 24, 9.0, 2.0, 0.6, Vector3.UP, 80.0, 14.0)
 	Sfx.play("explode", -2.0)
-	Sfx.play("alpha_bite1", 0.0, 0.0)
+	Sfx.play("alpha_bite1", -4.0, 0.0)
 	Sfx.play("hurt")
 	Game.camera.shake(1.0)
 	Game.hitstop(0.1)
@@ -494,9 +495,10 @@ func _great_wolf() -> void:
 	p.face = a._yaw_to(p.global_position)
 	p.knock_down(Vector3(5.0, 0, -7.0), 1.3, 0.6)
 	await _wait(0.5)
-	a.model.play("Howl", 1.3)
-	Sfx.play("alpha_howl", -1.0, 0.0)
+	a.howl(0.75)
+	Sfx.play("alpha_howl", -6.0, 0.0)
 	Game.camera.follow(1.0)
+	await _wait(3.3)               # it howls to the end before it comes for him
 	await _until(func() -> bool: return p.state != Player.S.SCRIPTED)
 	Game.fx.ring(p.global_position, 4.0, Color(1.0, 0.55, 0.2), 0.6)
 	Sfx.play("ignite", -6.0)

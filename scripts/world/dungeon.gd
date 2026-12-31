@@ -1,6 +1,6 @@
 class_name Dungeon
 extends World
-## A playable floor: rooms seal on entry, waves spawn, rewards drop, the stairs down open.
+## A playable floor: rooms seal on entry, waves spawn, rewards drop, the stairs up open.
 
 signal floor_cleared
 
@@ -25,7 +25,7 @@ var _wither_t := 0.0
 var _barriers: Array[Node3D] = []
 var _spawn_q: Array = []
 var _spawned := 0
-var _way_down := 0             # 0 sealed, 1 opening, 2 open
+var _way_on := 0               # 0 sealed, 1 opening, 2 open
 var hazards: Array = []        # from Hazards.plan, plus {on, seen, nodes, lit}
 var landmarks: Array[Vector3] = []
 var _reserved := {}            # wall tiles kept clear for a switch
@@ -44,13 +44,13 @@ func build(lvl: int, seed_v: int) -> void:
 	theme = Looks.theme(lvl)
 	if Bosses.at(lvl) == "shatterer": _top_id = layout.exit
 	setup_environment()
-	_plan_way_up(rooms[0])
-	_plan_way_down(rooms[layout.exit])
+	_plan_way_back(rooms[0])
+	_plan_way_on(rooms[layout.exit])
 	build_tiles()
-	open_stairs("up")
+	open_stairs("back")
 	seal_stairs()
 	if _top_id >= 0: top = TowerTop.raise(self, rooms[_top_id])
-	add_interactable(stairs.up * Vector3(0, 0, -2.5), "Climb to the Hearth", func() -> void: Game.main.open_menu("climb"), 5.0)
+	add_interactable(stairs.back * Vector3(0, 0, -4.0), "Descend to the Hearth", func() -> void: Game.main.open_menu("leave"), 5.2)
 	hazards = layout.hazards
 	for h: Dictionary in hazards:
 		if h.end == "switch": h["wall"] = _switch_wall(rooms[h.source])
@@ -68,29 +68,30 @@ func center(r: Dictionary) -> Vector3:
 	return Vector3((r.rect.position.x + r.rect.size.x * 0.5) * T, 0, (r.rect.position.y + r.rect.size.y * 0.5) * T)
 
 
-## The archway the hero has come in by, with its stairs behind the wall. Opposite a doorway if possible, so the way on lies ahead.
-func _plan_way_up(r: Dictionary) -> void:
+## The stairwell the hero has come up by. Opposite a doorway if possible, so the way on lies ahead.
+func _plan_way_back(r: Dictionary) -> void:
 	var free: Array[Vector2i] = []
 	for d: Vector2i in DungeonGen.DIRS:
 		if not tiles.has(_edge(r.rect, r.center, d) + d): free.append(d)
 	for d in free:
 		if -d not in free:
-			plan_stairs("up", _edge(r.rect, r.center, d), d)
+			plan_stairs("back", "down", _edge(r.rect, r.center, d), d)
 			return
 	var d: Vector2i = Vector2i.DOWN if free.is_empty() else free[0]
-	plan_stairs("up", _edge(r.rect, r.center + (Vector2i.RIGHT * 2 if free.is_empty() else Vector2i.ZERO), d), d)
+	plan_stairs("back", "down", _edge(r.rect, r.center + (Vector2i.RIGHT * 2 if free.is_empty() else Vector2i.ZERO), d), d)
 
 
-## Stairs stand in the middle of a wall without a doorway, the far side first. A room with four doorways gets them beside one.
-func _plan_way_down(r: Dictionary) -> void:
+## The stairs on go up behind the wall; from the top of the tower they can only go down. They stand in the middle of a wall without a doorway, the far side first. A room with four doorways gets them beside one.
+func _plan_way_on(r: Dictionary) -> void:
+	var kind := "down" if _top_id >= 0 else "up"
 	var rect: Rect2i = r.rect
 	var c: Vector2i = r.center
 	for d: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 		var t := _edge(rect, c, d)
 		if not tiles.has(t + d):
-			plan_stairs("down", t, d)
+			plan_stairs("on", kind, t, d)
 			return
-	plan_stairs("down", _edge(rect, c + Vector2i.RIGHT * 2, Vector2i.DOWN), Vector2i.DOWN)
+	plan_stairs("on", kind, _edge(rect, c + Vector2i.RIGHT * 2, Vector2i.DOWN), Vector2i.DOWN)
 
 
 func _edge(rect: Rect2i, c: Vector2i, d: Vector2i) -> Vector2i:
@@ -559,7 +560,7 @@ func _physics_process(dt: float) -> void:
 	_tick_hazards(dt, p)
 	if p.state == Player.S.DEAD: return
 	if active_room >= 0: _run_encounter(dt)
-	if _way_down == 1: _open_way_down()
+	if _way_on == 1: _open_way_on()
 
 
 func _begin(r: Dictionary) -> void:
@@ -736,25 +737,26 @@ func _finish() -> void:
 	Sfx.play("levelup", -6.0)
 	if r.type in ["boss", "guardian"]:
 		cleared_exit = true
-		_chest(center(r) + (stairs.down as Transform3D).basis.z * 5.0, true, Loot.MAGIC if r.type == "boss" else 0)
-		_way_down = 1
+		_chest(center(r) + (stairs.on as Transform3D).basis.z * 5.0, true, Loot.MAGIC if r.type == "boss" else 0)
+		_way_on = 1
 		floor_cleared.emit()
-		Game.hud.banner("FLOOR %d CLEARED" % level, Color(1.0, 0.8, 0.4), "The way down is open")
+		Game.hud.banner("FLOOR %d CLEARED" % level, Color(1.0, 0.8, 0.4), "The way %s is open" % flights.on)
 	else:
 		if Time.get_ticks_msec() * 0.001 - _lifted_t > 1.5: Game.hud.banner("ROOM CLEARED", Color(0.95, 0.85, 0.6))
 		if r.type == "elite" or rng.randf() < 0.3: _chest(center(r), false)
 	Game.save_game()
 
 
-## The slab over the stairwell gives way once nobody is standing on it.
-func _open_way_down() -> void:
+## The wall before the stairs gives way (at the top of the tower the slab over them, once nobody is standing on it).
+func _open_way_on() -> void:
 	if on_stairs(Game.player.global_position, 0.7): return
-	_way_down = 2
-	open_stairs("down")
-	var xf: Transform3D = stairs.down
+	_way_on = 2
+	open_stairs("on")
+	var xf: Transform3D = stairs.on
 	for c in get_children():
 		if c is LootDrop and on_stairs(c.global_position, 0.3): c.global_position = xf * Vector3(randf_range(-2.0, 2.0), 0, 2.2)
-	for k in 3: Game.fx.burst(xf * Vector3(0, 0.2, -1.5 - k * 2.4), Color(0.5, 0.46, 0.42), 16, 5.0, 3.0, 0.8, Vector3.UP, 80.0, 7.0)
+	for k in 3: Game.fx.burst(xf * (Vector3(0, 0.4 + k * 1.2, 0.6) if flights.on == "up" else Vector3(0, 0.2, -1.5 - k * 2.4)), Color(0.5, 0.46, 0.42), 16, 5.0, 3.0, 0.8, Vector3.UP, 80.0, 7.0)
 	Game.camera.shake(0.5)
 	Sfx.play("break", -2.0, 0.1)
-	add_interactable(xf * Vector3(0, 0, -4.0), "Descend", func() -> void: Game.main.portal_menu(), 5.2)
+	if flights.on == "up": add_interactable(xf * Vector3(0, 0, -2.5), "Climb", func() -> void: Game.main.portal_menu(), 5.0)
+	else: add_interactable(xf * Vector3(0, 0, -4.0), "Return to the Hearth", func() -> void: Game.main.portal_menu(), 5.2)

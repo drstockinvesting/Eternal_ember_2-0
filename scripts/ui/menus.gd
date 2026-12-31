@@ -71,7 +71,7 @@ func refresh() -> void:
 		"skills": _skills()
 		"gate": _gate()
 		"portal": _portal()
-		"climb": _climb()
+		"leave": _leave()
 		"pause": _pause()
 		"settings": _settings()
 		"controls": _controls()
@@ -460,7 +460,7 @@ func _stat_panel() -> Control:
 
 
 func _skills() -> void:
-	var v := _hall("Skills", "%s to learn with. Skills grow with use, passives with every kill." % _points())
+	var v := _hall("Skills", "%s. Skills grow with use, passives with kills." % _points())
 	var sc := ScrollContainer.new()
 	sc.name = "bag_scroll"
 	sc.size_flags_vertical = SIZE_EXPAND_FILL
@@ -594,12 +594,12 @@ func _gate() -> void:
 		w.text = i[0]
 		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(w)
-	_gateway("The Burning Gate", [["Descend", "", func() -> void:
+	_gateway("The Burning Gate", [["Climb", "", func() -> void:
 		Game.main.close_menu()
 		_host.remove_meta("init")
 		Game.main.go(f)], ["Stay", "", func() -> void: Game.main.close_menu()]], v)
 	var ends := _host.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b is MenuEntry)
-	for b: Button in h.find_children("*", "Button", true, false):      # up from Descend reaches the floor arrows
+	for b: Button in h.find_children("*", "Button", true, false):      # up from Climb reaches the floor arrows
 		b.focus_neighbor_bottom = b.get_path_to(ends[0])
 		if not b.disabled: ends[0].focus_neighbor_top = ends[0].get_path_to(b)
 
@@ -624,17 +624,20 @@ func _step(dir: int, on: bool) -> Button:
 
 func _portal() -> void:
 	var n: int = Game.main.level + 1
-	_gateway("The Way Opens", [["Descend", "Floor %d%s" % [n, ", Boss" if Bosses.at(n) != "" else ""], func() -> void:
+	var home := ["Return to the Hearth", "", func() -> void:
 		Game.main.close_menu()
-		Game.main.go(n)],
-		["Return to the Hearth", "", func() -> void:
+		Game.main.go(0)]
+	var stay := ["Not yet", "", func() -> void: Game.main.close_menu()]
+	if Game.main.world.flights.on == "down":        # the top of the tower: there is nothing above it
+		_gateway("The Way Home", [home, stay])
+		return
+	_gateway("The Way Opens", [["Climb", "Floor %d%s" % [n, ", Boss" if Bosses.at(n) != "" else ""], func() -> void:
 		Game.main.close_menu()
-		Game.main.go(0)],
-		["Not yet", "", func() -> void: Game.main.close_menu()]])
+		Game.main.go(n)], home, stay])
 
 
-func _climb() -> void:
-	_gateway("The Stair Up", [_leave_floor(), ["Stay", "", func() -> void: Game.main.close_menu()]])
+func _leave() -> void:
+	_gateway("The Stair Down", [_leave_floor(), ["Stay", "", func() -> void: Game.main.close_menu()]])
 
 
 # --- equipment / forge ------------------------------------------------------------------------------

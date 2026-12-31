@@ -76,7 +76,7 @@ func run() -> void:
 		var at := c + Vector3(-size.x * 0.06, 0, size.y * 0.2)
 		Game.player.teleport(at, PI)
 		Game.camera.snap(at, 0.0)
-		if best.type in ["boss", "guardian"]: d.open_stairs("down")
+		if best.type in ["boss", "guardian"]: d.open_stairs("on")
 		if OS.has_environment("DANGER"):
 			for k in 5:
 				var o := Vector3(sin(k * 1.25 - 2.5), 0, cos(k * 1.25 - 2.5)) * (4.0 + k)

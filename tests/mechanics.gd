@@ -234,45 +234,54 @@ func run() -> void:
 	ok(it.size() == 1 and dungeon.room_at(it[0].pos) == 2, "lost Embers wait in the same room")
 	it[0].fn.call()
 	ok(Game.profile.embers == 500 and Game.profile.lost.is_empty(), "Embers reclaimed")
-	# Descending: the hero starts below the stairs just taken, with their archway in the wall behind and nothing standing in the room
-	for sd in 40:
+	# Climbing: the hero starts above the stairs just taken, with their stairwell behind; the stairs on go up behind a wall with nothing in their way
+	for sd in 60:
 		var d := Dungeon.new()
 		add_child(d)
-		d.build(1 + sd % 9, sd)
-		var way: Transform3D = d.stairs.up
-		var c := d.center(d.rooms[0])
-		var inside := d.room_at(way * Vector3(0, 0, 1)) == 0 and not d.tiles.has(d.tile_at(way * Vector3(0, 0, -1)))
-		var clear := not d.tiles.has(d.tile_at(way * Vector3(0, 0, -7.6)))
-		if not (inside and clear and way.basis.z.dot(c - way.origin) > 9.9): ok(false, "seed %d: archway in the wall of the first room, stairs behind it" % sd)
+		d.build(1 + sd % 11 * 3, sd)
+		var way: Transform3D = d.stairs.back
+		var start: Vector3 = way * m.ARRIVE
+		if d.flights.back != "down" or d.room_at(start) != 0 or d.room_at(way * Vector3(0, 0, -7)) != 0 or d.tiles.has(d.tile_at(way * Vector3(0, 0, -9))) or not d.solid_ground(start) or d.solid_ground(way * Vector3(0, 0, -4)):
+			ok(false, "seed %d: a stairwell in the first room, the hero before it" % sd)
+		var on: Transform3D = d.stairs.on
+		var free := true
+		for x: float in [-1.9, 1.9]: for z: float in [-1.0, -4.0, -7.6]: free = free and not d.tiles.has(d.tile_at(on * Vector3(x, 0, z)))
+		if d.flights.on != "up" or not free or d.room_at(on * Vector3(0, 0, 1)) != d.layout.exit: ok(false, "seed %d: the stairs up have room behind the wall" % sd)
 		d.free()
 	m._load_world(0)
 	for n in [1, 2]:
 		if n == 2:
 			m.world.cleared_exit = true
-			m.world._open_way_down()
-		p.teleport(m.world.stairs.down * Vector3(0, 0, 0.8), 0.0)
-		ok(m.world.nearest_interactable(p.global_position).get("label", "") == "Descend", "stairs down offer the descent to floor %d" % n)
+			m.world._open_way_on()
+		p.teleport(m.world.stairs.on * Vector3(0, 0, 0.8), 0.0)
+		ok(m.world.nearest_interactable(p.global_position).get("label", "") == "Climb", "stairs offer the climb to floor %d" % n)
 		m.go(n)
 		while m._busy: await frames(1)
 		dungeon = m.world
-		var at: Vector3 = (dungeon.stairs.up as Transform3D).affine_inverse() * p.global_position
+		var at: Vector3 = (dungeon.stairs.back as Transform3D).affine_inverse() * p.global_position
 		ok(m.level == n and p.control and dungeon.room_at(p.global_position) == 0 and absf(at.y) < 0.2, "the hero stands ready in the first room of floor %d" % n)
-		ok(absf(at.x) < 0.1 and at.z > 5.0 and p.model.global_basis.z.dot(dungeon.stairs.up.basis.z) > 0.99, "the archway is right behind the hero")
+		ok(absf(at.x) < 0.1 and at.z > 2.5 and p.model.global_basis.z.dot(dungeon.stairs.back.basis.z) > 0.99, "the stairwell is right behind the hero")
 	p.global_position.y = -0.8
 	await frames(2)
 	ok(p.global_position.y > -0.06, "a hero driven into the floor comes back up")
-	# Up through it on foot, and home
-	var up: Transform3D = dungeon.stairs.up
+	# On foot up the stairs on, and down the ones back home
+	dungeon.cleared_exit = true
+	dungeon._open_way_on()
+	var up: Transform3D = dungeon.stairs.on
 	p.teleport(up * Vector3(0, 0, 2.0), 0.0)
 	p.control = false
 	await m._stroll(up * Vector3(0, 0, -6.4), 4.0)
-	ok(p.global_position.y > 2.3, "the stairs behind the archway can be climbed (%.1fm)" % p.global_position.y)
+	ok(p.global_position.y > 2.3, "the stairs on can be climbed (%.1fm)" % p.global_position.y)
+	var back: Transform3D = dungeon.stairs.back
+	p.teleport(back * Vector3(0, 0, 2.0), 0.0)
+	await m._stroll(back * Vector3(0, 0, -8.0), 4.0)
+	ok(p.global_position.y < -1.6, "the stairs back lead down (%.1fm)" % p.global_position.y)
 	p.control = true
-	ok(dungeon.nearest_interactable(p.global_position).get("label", "") == "Climb to the Hearth", "they lead to the Hearth")
-	p.teleport(up * Vector3(0.6, 0, 1.6), 0.0)
+	p.teleport(back * Vector3(0.6, 0, 1.0), 0.0)
+	ok(dungeon.nearest_interactable(p.global_position).get("label", "") == "Descend to the Hearth", "they lead to the Hearth")
 	m.go(0)
 	while m._busy: await frames(1)
-	ok(m.level == 0 and p.control and p.global_position.y > -0.2, "climbing them brings the hero home")
+	ok(m.level == 0 and p.control and p.global_position.y > -0.2, "going down them brings the hero home")
 	# Disk save, in a file of its own so the player's save is never touched
 	Game.save_path = "user://mechanics_test_save.json"
 	clear_save()

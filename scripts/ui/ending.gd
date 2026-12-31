@@ -9,7 +9,7 @@ const LINES: Array[String] = [
 	"For a hundred floors you carried what was left of the fire.",
 	"Here, at the heart, the pieces know each other again.",
 	"The Ember burns whole.",
-	"Below it the dark goes on. So do you."]
+	"Beyond it the dark goes on. So do you."]
 const EVERY := 2.3
 
 var _t := 0.0

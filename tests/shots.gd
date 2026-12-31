@@ -94,10 +94,10 @@ func run() -> void:
 		cam.far = 600.0
 		cam.make_current()
 		await shot("top_over")
-		d.open_stairs("down")
+		d.open_stairs("on")
 		Game.camera.cam.make_current()
-		var out_: Vector3 = d.stairs.down.basis.z
-		Game.player.teleport(d.stairs.down.origin + out_ * 5.0, atan2(-out_.x, -out_.z))
+		var out_: Vector3 = d.stairs.on.basis.z
+		Game.player.teleport(d.stairs.on.origin + out_ * 5.0, atan2(-out_.x, -out_.z))
 		Game.camera.snap(Game.player.global_position, atan2(out_.x, out_.z))
 		await wait(1.0)
 		await shot("top_stairs")
@@ -107,6 +107,46 @@ func run() -> void:
 		Game.camera.snap(c + way * 12.0, atan2(way.x, way.z))
 		await wait(5.0)
 		await shot("top_battle")
+	if want("climb"):           # the stairs: the gate at home, a floor's first and last room, coming home
+		var pl := Game.player
+		m._load_world(0)
+		pl.teleport(m.world.stairs.on * Vector3(0, 0, 6.0), PI)
+		Game.camera.snap(pl.global_position, 0.0)
+		await wait(1.0)
+		await shot("climb_gate")
+		for lv: int in [1, 8, 40]:
+			m.go(lv)
+			await wait(0.75)
+			await shot("climb_%d_rising" % lv)
+			while m._busy: await get_tree().process_frame
+			await wait(0.8)
+			await shot("climb_%d_start" % lv)
+			var fl: Dungeon = m.world
+			var b: Transform3D = fl.stairs.back
+			pl.teleport(b * Vector3(0, 0, 3.0), atan2(-b.basis.z.x, -b.basis.z.z))
+			Game.camera.snap(pl.global_position, atan2(b.basis.z.x, b.basis.z.z))
+			await wait(0.8)
+			await shot("climb_%d_back" % lv)
+			fl.set_physics_process(false)
+			var o: Transform3D = fl.stairs.on
+			pl.teleport(o * Vector3(0, 0, 6.0), atan2(-o.basis.z.x, -o.basis.z.z))
+			Game.camera.snap(pl.global_position, atan2(o.basis.z.x, o.basis.z.z))
+			await wait(0.8)
+			await shot("climb_%d_sealed" % lv)
+			fl._open_way_on()
+			await wait(1.4)
+			await shot("climb_%d_open" % lv)
+			pl.control = false
+			m._leave_by("on")
+			await wait(1.2)
+			await shot("climb_%d_leaving" % lv)
+			await wait(1.0)
+		m.go(0)
+		await wait(0.75)
+		await shot("climb_home_down")
+		while m._busy: await get_tree().process_frame
+		await wait(0.8)
+		await shot("climb_home")
 	if want("lineup"):          # close-up of every character model under dungeon light
 		for lv in ([1, 4, 7, 10] if only.has("themes") else [1]):
 			m._load_world(lv)
@@ -153,7 +193,7 @@ func run() -> void:
 		await shot("menu_forge")
 		Game.profile.max_floor = 6
 		Game.profile.lost = {"floor": 2, "room": 0, "amount": 340}
-		for n in ["skills", "hearth", "gate", "settings", "controls", "pause", "portal", "climb"]:
+		for n in ["skills", "hearth", "gate", "settings", "controls", "pause", "portal", "leave"]:
 			m.menus.open(n)
 			await wait(0.3)
 			await shot("menu_" + n)

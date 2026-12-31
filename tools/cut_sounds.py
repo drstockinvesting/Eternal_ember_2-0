@@ -4,12 +4,11 @@ Loudness is measured over the loudest 50 ms. Footfalls all get that of the synth
 so that a volume in the code means the same on every ground."""
 import os, sys, wave
 import numpy as np
-from scipy.signal import butter, resample_poly, sosfiltfilt
+from scipy.signal import butter, resample, resample_poly, sosfiltfilt
 
 SR, OUT = 22050, os.path.join(os.path.dirname(__file__), "..", "assets", "audio")
 # id: (take, start and end in seconds or None for all of it, loudness)
 VOICES = {
-    "howl_far": ("howlfar_2", None, .30), "howl_pack": ("pack_6", None, .42), "alpha_howl": ("alphahowl_7", None, .45),
     "growl1": ("growl_6", None, .38), "growl2": ("growl_11", None, .38), "growl3": ("growl_3", None, .38),
     "snarl1": ("snarl_8", None, .40), "snarl2": ("snarl_4", None, .40), "snarl3": ("snarl_7", None, .40),
     "bite1": ("bite_10", None, .42), "bite2": ("bite_3", None, .42), "bite3": ("bite_7", None, .42),
@@ -17,6 +16,13 @@ VOICES = {
     "alpha_growl1": ("alphagrowl_2", None, .45), "alpha_growl2": ("alphagrowl_6", None, .45), "alpha_growl3": ("alphagrowl_1", None, .45),
     "alpha_snarl1": ("alpharoar_1", None, .45), "alpha_snarl2": ("alpharoar_9", None, .45), "alpha_snarl3": ("alpharoar_5", None, .45),
     "squeak": ("rat_0", (0, .36), .25)}
+# The howls are built from takes of one lone wolf ("howl" in gen_sounds.py): they rise, hold and fall as a wolf does. The model's far, pack and
+# giant howls do not: they stand on one note like a siren or a horn. Leave the breath in the takes; cleaned of it they sound like a flute.
+# id: (loudness, seconds, seconds to fade, highest frequency let through, echo, [starts at, how strong, take, pitch])
+HOWLS = {
+    "howl_far": (.30, 6.2, 1.2, 2600, .18, [(0, 1, "howl_7", 1)]),
+    "howl_pack": (.42, 7.0, 1.2, None, 0, [(0, 1, "howl_3", 1), (.7, .75, "howl_6", .88), (1.6, .65, "howl_10", 1.14), (2.6, .5, "howl_4", .8)]),
+    "alpha_howl": (.45, 4.6, 1.3, None, 0, [(0, 1, "howl_7", .75), (0, .3, "alphagrowl_1", 1)])}      # with a growl under it
 DEEP = {"alpha_bite1": "bite_4", "alpha_bite2": "bite_11", "alpha_bite3": "bite_6"}      # the same jaws, a good deal bigger
 # ground: (take, highest frequency let through, seconds of one step). Earth and grass swallow a step, stone and boards ring.
 STEPS = {"dirt": ("stepdirt_4", 1500, .20), "grass": ("stepgrass_2", 2600, .26), "stone": ("stepstone_2", None, .22), "wood": ("stepwood_2", None, .22)}
@@ -76,12 +82,36 @@ def save(name, x, level, by=loud):
     print("%-14s %.2f s  loudness %.3f  peak %.2f" % (name, len(x) / SR, loud(x), np.abs(x).max()))
 
 
+def echo(x, wet):
+    """The far side of a valley answering, 1.2 s of it."""
+    n = int(SR * 1.2)
+    ir = sosfiltfilt(butter(2, [150, 2200], "band", fs=SR, output="sos"), np.random.default_rng(1).normal(size=n) * np.exp(-6.9 * np.arange(n) / n))
+    size = len(x) + n
+    w = np.fft.irfft(np.fft.rfft(x, 2 * size) * np.fft.rfft(ir, 2 * size))[:size]
+    return np.pad(x, (0, n)) + wet * w * np.sqrt((x ** 2).sum() / (w ** 2).sum())
+
+
+def howl(folder, secs, fade, top, wet, parts):
+    out = np.zeros(int(SR * (secs + 6)))
+    for at, strong, take, pitch in parts:
+        x = trim(load(folder, take))
+        x = cut(x / np.abs(x).max(), .03, .4)
+        if "growl" in take: x = cut(x[:int(SR * 2.2)], .03, 1.6)
+        x = resample(x, int(len(x) / pitch))
+        i = int(SR * at)
+        out[i:i + len(x)] += strong * x[:len(out) - i]
+    if top: out = sosfiltfilt(butter(2, top, "low", fs=SR, output="sos"), out)
+    if wet: out = echo(out, wet)
+    return cut(out[:int(SR * secs)], .006, fade)
+
+
 def main(folder):
     low = butter(2, 45, "high", fs=SR, output="sos")
     for name, (take, part, level) in VOICES.items():
         x = sosfiltfilt(low, load(folder, take))
         x = x[int(part[0] * SR):int(part[1] * SR)] if part else trim(x, .25 if "bite" in name else .02)      # a bite starts right where the jaws close
-        save(name, cut(x, .006, .5 if "howl" in name else .12), level)
+        save(name, cut(x, .006, .12), level)
+    for name, (level, *how) in HOWLS.items(): save(name, howl(folder, *how), level)
     for name, take in DEEP.items(): save(name, cut(resample_poly(trim(sosfiltfilt(low, load(folder, take)), .25), 3, 2)), .45)
     step = old_step()
     for ground, (take, top, length) in STEPS.items():

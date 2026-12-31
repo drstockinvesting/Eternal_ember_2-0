@@ -13,7 +13,7 @@ const HAZE := Color(0.15, 0.09, 0.105)
 var world: Dungeon
 var room := {}
 var mid := Vector3.ZERO
-var open := 0.0               ## 0 = still down in the halls, 1 = under the sky
+var open := 0.0               ## 0 = still in the halls, 1 = under the sky
 var inside := false           ## the camera is in the room: the rest of the floor lies far below it, out of sight
 var _sky := ProceduralSkyMaterial.new()
 var _sun: DirectionalLight3D
@@ -77,7 +77,7 @@ func _build() -> void:
 		dark.material_override = m
 		dark.transform = xf * Transform3D(Basis.IDENTITY, Vector3(0, 2.8, -0.75))
 		_only_inside.add_child(dark)
-	var down: Transform3D = world.stairs.down * Transform3D(Basis.IDENTITY, Vector3(0, 0, -World.STAIR_RUN.down))
+	var down: Transform3D = world.stairs.on * Transform3D(Basis.IDENTITY, Vector3(0, 0, -World.STAIR_RUN.down))
 	doors.append([down.origin, 2.6])
 	_piece("top_house", down, _only_inside)
 	_piece("top_ruin", Transform3D(Basis.IDENTITY, mid), self)

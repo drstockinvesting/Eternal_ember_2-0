@@ -126,7 +126,7 @@ func start_game() -> void:
 	Sfx.play("ignite", -4.0)
 	if Game.profile.tutorial == 0:
 		Game.profile.tutorial = 1
-		hud.banner("THE LAST HEARTH", Color(1.0, 0.7, 0.35), "Walk to the burning gate to descend")
+		hud.banner("THE LAST HEARTH", Color(1.0, 0.7, 0.35), "Walk to the burning gate to climb")
 
 
 func _fade_to(a: float, t := 0.35) -> Signal:
@@ -165,14 +165,16 @@ func _load_world(n: int) -> void:
 		stage(d)
 		d.build(n, Game.floor_seed(n))
 		d.floor_cleared.connect(_on_floor_cleared)
-		var start := d.center(d.rooms[0])
-		var to: Vector3 = d.stairs.up.basis.z      # the archway the hero came by is behind them
+		var start: Vector3 = d.stairs.back * ARRIVE
+		var to: Vector3 = d.stairs.back.basis.z      # the stairs the hero came up by are behind them
 		player.teleport(start, atan2(to.x, to.z))
 		camera.snap(start, atan2(-to.x, -to.z))
 
 
-## Changes floor, by the stairs if the hero stands at them. A new floor starts with the hero already down, the stairs behind.
-## Coming home, the hero walks up out of the burning gate.
+const ARRIVE := Vector3(0, 0, 3.4)        ## where a floor starts, seen from the head of the stairs that lead up to it
+
+## Changes floor, by the stairs if the hero stands at them. The hero walks up onto a new floor, the stairs behind.
+## Coming home, the hero comes down out of the burning gate.
 func go(n: int, arrive := true) -> void:
 	if _busy: return
 	_busy = true
@@ -180,30 +182,34 @@ func go(n: int, arrive := true) -> void:
 	hud.prompt = ""
 	player.control = false
 	var by: String = world.nearest_interactable(player.global_position).get("label", "")
-	if n > level and by == "Descend": await _leave_by(world.stairs.down, -8.6, -0.75)
-	elif n < level and by == "Climb to the Hearth": await _leave_by(world.stairs.up, -5.4, -0.12)
+	if n > level and by == "Climb": await _leave_by("on")
+	elif n < level and by == "Descend to the Hearth": await _leave_by("back")
+	elif n < level and by == "Return to the Hearth": await _leave_by("on")
 	await _fade_to(1.0)
 	player.walk = Vector3.ZERO
 	_load_world(n)
 	player.restore()
 	Game.save_game()
-	var climb := arrive and n == 0
-	var gate: Transform3D = world.stairs.down
-	if climb:
-		var step := gate * Vector3(0, -1.85, -8.6)
-		player.teleport(step, atan2(gate.basis.z.x, gate.basis.z.z))
-		camera.snap(step, atan2(-gate.basis.z.x, -gate.basis.z.z))
+	var by_stairs: Transform3D = world.stairs.on if n == 0 else world.stairs.back
+	if arrive:
+		var step := by_stairs * (Vector3(0, 1.4, -3.2) if n == 0 else Vector3(0, -1.0, -3.6))
+		player.teleport(step, atan2(by_stairs.basis.z.x, by_stairs.basis.z.z))
+		camera.snap(step, atan2(-by_stairs.basis.z.x, -by_stairs.basis.z.z))
 	for i in 2: await get_tree().process_frame
 	_fade_to(0.0, 0.6)
 	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), Looks.floor_line(n))
-	if climb: await _stroll(gate * Vector3(0, 0, 2.8), 3.5)
+	if arrive: await _stroll(by_stairs * (Vector3(0, 0, 7.0) if n == 0 else ARRIVE), 3.5)
 	player.walk = Vector3.ZERO
 	player.control = true
 	_busy = false
 
 
 ## Walks to the flight, around the parapet if need be, and starts along it while the camera tilts to look after the hero.
-func _leave_by(flight: Transform3D, far: float, tilt: float) -> void:
+func _leave_by(way: String) -> void:
+	var flight: Transform3D = world.stairs[way]
+	var up: bool = world.flights[way] == "up"
+	var far := -5.4 if up else -8.6
+	var tilt := -0.12 if up else -0.75
 	camera.lock = null
 	var at := flight.affine_inverse() * player.global_position
 	if absf(at.x) > 1.3 and at.z < 1.0: await _stroll(flight * Vector3(signf(at.x) * 3.8, 0, 1.4), 1.2)
@@ -236,7 +242,7 @@ func _on_floor_cleared() -> void:
 	if Bosses.at(level) == "shatterer" and not Game.profile.ended: _ending()
 
 
-## Once the loot has landed. Afterwards the hero stands in the same room, the way down open.
+## Once the loot has landed. Afterwards the hero stands in the same room, the way home open.
 func _ending() -> void:
 	var here := world
 	var wait := 3.5

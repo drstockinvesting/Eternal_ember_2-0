@@ -13,17 +13,19 @@ var rng := RandomNumberGenerator.new()
 var dress := RandomNumberGenerator.new()     # dice for looks alone, so that they never change what a floor holds
 var interactables: Array[Dictionary] = []   # {pos, r, label, fn, icon}
 var breakables: Array[Dictionary] = []
-var stairs := {}                            # "down" / "up" -> Transform3D where the flight leaves this floor, -Z leads along it
+var stairs := {}                            # "on" (further into the tower) / "back" -> Transform3D where the flight leaves this floor, -Z leads along it
+var flights := {}                           # "on" / "back" -> "up" or "down", the way that flight goes
 var body := StaticBody3D.new()               # walls + floor: blocks everything incl. the camera
 var props := StaticBody3D.new()              # furniture: blocks bodies, never the camera
 var _walls := {}                            # [tile, dir] -> [kind, Transform3D], batched on flush
 var _batches := {}                          # chunk -> mesh name -> [Transform3D]
 var _chunks := {}
-var _pit := Rect2()                         # stairwell opening in the floor slab (x, z)
+var _pits := {}                             # "on" / "back" -> stairwell opening in the floor slab (x, z), for flights that go down
 var _pit_tiles: Array[Vector2i] = []
 var _stair_tiles: Array[Vector2i] = []
 var _arches := {}                            # [tile, dir] of the wall panels that stairs replace with an archway
-var _lid: Node3D                           # floor lying over a stairwell that has not opened yet
+var _ends := {}                             # "on" / "back" -> the tile at whose wall the flight is
+var _lid: Node3D                           # what hides the flight on until it opens
 var _cull_t := 0.0
 var _hero_light := OmniLight3D.new()
 var _torch_lights: Array[OmniLight3D] = []
@@ -190,43 +192,55 @@ func build_tiles() -> void:
 			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)), body)
 
 
-## Walkable ground: one slab, or four around a stairwell.
+## Walkable ground: one slab, cut up around the stairwells.
 func _floor_slab(r: Rect2) -> void:
 	var parts: Array[Rect2] = [r]
-	if _pit.has_area():
-		parts = [Rect2(r.position, Vector2(r.size.x, _pit.position.y - r.position.y)), Rect2(r.position.x, _pit.end.y, r.size.x, r.end.y - _pit.end.y),
-			Rect2(r.position.x, _pit.position.y, _pit.position.x - r.position.x, _pit.size.y), Rect2(_pit.end.x, _pit.position.y, r.end.x - _pit.end.x, _pit.size.y)]
+	for pit: Rect2 in _pits.values():
+		var cut: Array[Rect2] = []
+		for s in parts:
+			var h := s.intersection(pit)
+			if not h.has_area():
+				cut.append(s)
+				continue
+			for q: Rect2 in [Rect2(s.position, Vector2(s.size.x, h.position.y - s.position.y)), Rect2(s.position.x, h.end.y, s.size.x, s.end.y - h.end.y),
+				Rect2(s.position.x, h.position.y, h.position.x - s.position.x, h.size.y), Rect2(h.end.x, h.position.y, s.end.x - h.end.x, h.size.y)]:
+				if q.has_area(): cut.append(q)
+		parts = cut
 	for q in parts: box(Vector3(q.size.x, 2, q.size.y), Transform3D(Basis.IDENTITY, Vector3(q.get_center().x, -1.0, q.get_center().y)), body)
 
 
 # --- stairs ---------------------------------------------------------------------------------
 const STAIR_RUN := {"down": 8.0, "up": 0.0}      # how far a flight reaches into the room
 
-## Reserves room for a flight that ends at the wall on side d of edge tile t. Call before build_tiles().
-func plan_stairs(kind: String, t: Vector2i, d: Vector2i) -> void:
+## Reserves room for the flight `way` ("on" or "back") going `kind` ("up" or "down"), at the wall on side d of edge tile t. Call before build_tiles().
+func plan_stairs(way: String, kind: String, t: Vector2i, d: Vector2i) -> void:
 	var out := Vector3(d.x, 0, d.y)
 	var xf := Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.y)), pos(t) + out * (T * 0.5 - STAIR_RUN[kind]))
-	stairs[kind] = xf
+	stairs[way] = xf
+	flights[way] = kind
+	_ends[way] = t
 	_arches[[t, d]] = true
 	_stair_tiles.append_array([t, t - d])
 	if kind == "down":
-		_pit_tiles = [t, t - d]
+		_pit_tiles.append_array([t, t - d])
 		var a := xf * Vector3(-1.6, 0, 0)
 		var b := xf * Vector3(1.6, 0, -10.0)
-		_pit = Rect2(a.x, a.z, 0, 0).expand(Vector2(b.x, b.z))
+		_pits[way] = Rect2(a.x, a.z, 0, 0).expand(Vector2(b.x, b.z))
 
 
 ## True for points on the ground a flight takes up.
 func on_stairs(p: Vector3, margin := 0.0) -> bool:
 	for k: String in stairs:
 		var q: Vector3 = (stairs[k] as Transform3D).affine_inverse() * p
-		if absf(q.x) < 2.1 + margin and q.z < 0.2 + margin and q.z > -STAIR_RUN[k] - margin: return true
+		if absf(q.x) < 2.1 + margin and q.z < 0.2 + margin and q.z > -STAIR_RUN[flights[k]] - margin: return true
 	return false
 
 
 ## True where the ground is level floor, so nobody standing there may be below it. The open stairwell is not.
 func solid_ground(p: Vector3) -> bool:
-	return walkable(p) and (_lid != null or not _pit.grow(0.5).has_point(Vector2(p.x, p.z)))
+	for k: String in _pits:
+		if not (k == "on" and _lid != null) and (_pits[k] as Rect2).grow(0.5).has_point(Vector2(p.x, p.z)): return false
+	return walkable(p)
 
 
 func _stone() -> ShaderMaterial:
@@ -238,22 +252,25 @@ func _fire(size: float) -> MeshInstance3D:
 	return Game.fx.flame(size, theme.torch, theme.cold)
 
 
-## Covers the stairwell with ordinary floor, and its archway with ordinary wall, until open_stairs().
+## Hides the flight on until open_stairs(): its archway behind ordinary wall, and a stairwell, if it goes down, under ordinary floor.
 func seal_stairs() -> void:
 	_lid = StaticBody3D.new()
 	add_child(_lid)
-	var c := _pit.get_center()
-	box(Vector3(_pit.size.x, 2, _pit.size.y), Transform3D(Basis.IDENTITY, Vector3(c.x, -1.0, c.y)), _lid)
-	for t in _pit_tiles:
-		var m := MeshInstance3D.new()
-		m.mesh = Art.mesh(floor_at(t))
-		m.material_override = _stone()
-		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.position = pos(t)
-		_lid.add_child(m)
-	var edge := (stairs.down as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -STAIR_RUN.down))
+	if _pits.has("on"):
+		var pit: Rect2 = _pits.on
+		var c := pit.get_center()
+		box(Vector3(pit.size.x, 2, pit.size.y), Transform3D(Basis.IDENTITY, Vector3(c.x, -1.0, c.y)), _lid)
+		for t in _pit_tiles:
+			if not pit.has_point(Vector2(pos(t).x, pos(t).z)): continue
+			var m := MeshInstance3D.new()
+			m.mesh = Art.mesh(floor_at(t))
+			m.material_override = _stone()
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.position = pos(t)
+			_lid.add_child(m)
+	var edge := (stairs.on as Transform3D) * Transform3D(Basis.IDENTITY, Vector3(0, 0, -STAIR_RUN[flights.on]))
 	var wall := MeshInstance3D.new()
-	wall.mesh = Art.mesh("wall_%s_plain" % wall_at(_pit_tiles[0]))
+	wall.mesh = Art.mesh("wall_%s_plain" % wall_at(_ends.on))
 	wall.material_override = _stone()
 	wall.transform = edge
 	_lid.add_child(wall)
@@ -261,15 +278,16 @@ func seal_stairs() -> void:
 
 
 ## Builds a planned flight: stone, light and collision (numbers match stairs_down / stairs_up in tools/bake_art.gd).
-func open_stairs(kind: String) -> void:
-	if _lid and kind == "down":
+func open_stairs(way: String) -> void:
+	var kind: String = flights[way]
+	if _lid and way == "on":
 		_lid.queue_free()
 		_lid = null
-	var xf: Transform3D = stairs[kind]
+	var xf: Transform3D = stairs[way]
 	var node := Node3D.new()
 	node.transform = xf
 	add_child(node)
-	var stone := wall_at(_pit_tiles[0]) if kind == "down" else theme.wall as String
+	var stone := wall_at(_ends[way])
 	_stair_part(node, "stairs_%s_%s" % [kind, stone], Vector3.ZERO)
 	var l := OmniLight3D.new()
 	l.light_color = theme.torch.lerp(Color(1.0, 0.86, 0.7), 0.2)
@@ -302,6 +320,19 @@ func open_stairs(kind: String) -> void:
 			node.add_child(f)
 			f.position = p + Vector3.UP * 1.3
 	else:
+		for k: float in [-1.0, 1.0]:          # braziers beside the arch, to be found from across the room
+			var p := Vector3(k * 1.95, 0, 1.0)
+			_stair_part(node, "post_" + stone, p, 0.85)
+			box(Vector3(0.85, 1.2, 0.85), xf * Transform3D(Basis.IDENTITY, p + Vector3.UP * 0.6))
+			var f := _fire(1.3)
+			node.add_child(f)
+			f.position = p + Vector3.UP * 1.1
+		var glow := OmniLight3D.new()
+		glow.light_color = l.light_color
+		glow.light_energy = 3.0
+		glow.omni_range = 7.0
+		glow.position = Vector3(0, 2.0, 1.8)
+		node.add_child(glow)
 		l.light_energy = 3.5
 		l.light_specular = 0.0          # or it glints in the joints on the far side of the wall
 		l.position = Vector3(0, 2.7, -2.0)
