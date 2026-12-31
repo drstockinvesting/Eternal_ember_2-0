@@ -206,27 +206,10 @@ func _flat(p: Vector3) -> float:
 	return Vector2(h.x - p.x, h.z - p.z).length()
 
 
-## A conversation. cast: name -> the figure who answers to it. on_line(i) may stage something.
+## A conversation (Talk.stage).
 func _converse(lines: Array, cast: Dictionary, from: Vector3, to: Vector3, on_line := Callable(), ease_in := 0.9) -> void:
 	_hold()
-	Game.hud.hush()
-	Game.hud.visible = false
-	Game.camera.show_from(from, to, ease_in)
-	var p := Game.player
-	var mid := Vector3.ZERO
-	for m: Node3D in cast.values(): mid += m.global_position / cast.size()
-	p.face = atan2(mid.x - p.global_position.x, mid.z - p.global_position.z)
-	_talk = Talk.open(Game.hud.get_parent(), lines)
-	_talk.process_mode = Node.PROCESS_MODE_PAUSABLE
-	var line := func(i: int) -> void:
-		var who: Node3D = cast.get(lines[i][0], p.model)
-		var other: Vector3 = p.global_position if who != p.model else mid
-		if who != p.model:
-			var d := other - who.global_position
-			create_tween().tween_property(who, "rotation:y", who.rotation.y + angle_difference(who.rotation.y, atan2(d.x, d.z)), 0.3)
-		if on_line.is_valid(): on_line.call(i)
-	_talk.spoke.connect(line)
-	line.call(0)
+	_talk = Talk.stage(lines, cast, from, to, on_line, ease_in)
 	await _talk.finished
 
 

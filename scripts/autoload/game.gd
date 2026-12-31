@@ -57,7 +57,7 @@ const OLD_NAMES := {"Worn Longsword": "Hunting Sword", "Chipped Daggers": "Hunti
 func new_profile() -> Dictionary:
 	var p := {"v": SAVE_VERSION, "seed": randi(), "level": 1, "embers": 0, "shards": 5, "points": 1, "attrs": {"str": 0, "dex": 0, "vit": 0, "end": 0, "flm": 0},
 		"skills": {"wave": 1, "hook": 1}, "skill_xp": {}, "slots": ["wave", "hook"], "equip": {}, "bag": [], "active": "weapon1", "max_floor": 1, "clears": {},
-		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "ended": false, "tutorial": 0, "story": "", "settings": SETTINGS.duplicate()}
+		"lost": {}, "kills": 0, "deaths": 0, "best_combo": 0, "best_floor": 0, "ended": false, "refuges": {}, "tutorial": 0, "story": "", "settings": SETTINGS.duplicate()}
 	var r := RandomNumberGenerator.new()
 	r.seed = p.seed
 	for s: String in HUNTING_WEAPONS:

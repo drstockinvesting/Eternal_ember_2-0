@@ -250,7 +250,7 @@ func _pause() -> void:
 		["Equipment", "", func() -> void: open("character")],
 		["How to fight", "", func() -> void: open("controls")],
 		["Settings", "", func() -> void: open("settings")]]
-	if lv > 0: list.append(_leave_floor())
+	list.append_array(_ways_back())
 	list.append(["Save and exit to title", "", func() -> void:
 		Game.main.close_menu()
 		if Game.main.level > 0: await Game.main.go(0, false)
@@ -272,10 +272,22 @@ func _story_pause() -> void:
 	_gateway("Paused", list)
 
 
-func _leave_floor() -> Array:
-	return ["Return to the Hearth", "", func() -> void:
-		Game.main.close_menu()
-		Game.main.go(0), "Abandon this floor? Tap again"]
+## Where one can go back to from here: the last refuge on the way, and the Hearth. Done = there is nothing left here to abandon.
+func _ways_back(done := false) -> Array:
+	var lv: int = Game.main.level
+	var out := []
+	if lv == 0: return out
+	for n: int in ([Refuges.below(lv), 0] if Refuges.below(lv) > 0 else [0]):
+		var way: Array = ["Return to " + (_mid(Refuges.title(n)) if n > 0 else "the Hearth"), "Floor %d" % n if n > 0 else "", func() -> void:
+			Game.main.close_menu()
+			Game.main.go(n)]
+		if not done and not Refuges.has(lv): way.append("Abandon this floor? Tap again")
+		out.append(way)
+	return out
+
+
+## A name in the middle of a sentence.
+func _mid(title: String) -> String: return title[0].to_lower() + title.substr(1)
 
 
 func _back() -> void:
@@ -399,7 +411,8 @@ func _controls() -> void:
 
 # --- hearth / skills ---------------------------------------------------------------------------
 func _hearth() -> void:
-	var v := _hall("The Hearth", "Level %d" % Game.profile.level)
+	var refuge := Refuges.has(Game.main.level)
+	var v := _hall(Refuges.title(Game.main.level) if refuge else "The Hearth", "Level %d" % Game.profile.level)
 	var cost := Game.level_cost()
 	var can: bool = Game.profile.embers >= cost
 	v.add_child(Ui.label("Next level: %s Embers. Each level also grants a point to learn a skill with (%d unspent)." % [Loot.short(cost), Game.profile.points], 20, Ui.TEXT if can else Color(1, 0.55, 0.45)))
@@ -430,7 +443,7 @@ func _hearth() -> void:
 				Game.player.restore()
 				refresh(), Vector2(130, 56), can))
 	h.add_child(_stat_panel())
-	v.add_child(Ui.button("Skills" + (" (%s)" % _points() if Game.profile.points > 0 else ""), func() -> void: open("skills")))
+	if not refuge: v.add_child(Ui.button("Skills" + (" (%s)" % _points() if Game.profile.points > 0 else ""), func() -> void: open("skills")))
 
 
 func _points() -> String:
@@ -564,7 +577,8 @@ func _pips(rank: int) -> Control:
 
 # --- stairs -------------------------------------------------------------------------------
 func _gate() -> void:
-	_gate_floor = clampi(_gate_floor, 1, Game.profile.max_floor)
+	var from: int = Game.main.level + 1            # 1 at the Hearth; from a refuge only further up
+	_gate_floor = clampi(_gate_floor, from, Game.profile.max_floor)
 	if not _host.has_meta("init"):
 		_host.set_meta("init", true)
 		_gate_floor = Game.profile.max_floor
@@ -575,16 +589,19 @@ func _gate() -> void:
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_child(h)
-	h.add_child(_step(-1, f > 1))
+	if Game.profile.max_floor >= Refuges.FIRST and _leap(f, -1) != _leap(f, 1): h.add_child(_step(-1, f > from, true))
+	h.add_child(_step(-1, f > from))
 	var l := Label.new()
 	MenuEntry.style(l, 6.4 * u, 0.05, MenuEntry.LIT)
 	l.add_theme_color_override("font_shadow_color", MenuEntry.GLOW)
 	l.text = "Floor %d" % f
-	l.custom_minimum_size.x = 42.0 * u
+	l.custom_minimum_size.x = 34.0 * u
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h.add_child(l)
 	h.add_child(_step(1, f < Game.profile.max_floor))
-	var info: Array = [[Looks.theme(f).name + (", in ruins" if Looks.ruined(f) else ""), Ui.TEXT]]
+	if h.get_child_count() == 4: h.add_child(_step(1, f < Game.profile.max_floor, true))
+	var info: Array = [[Refuges.title(f) if Refuges.has(f) else Looks.theme(f).name + (", in ruins" if Looks.ruined(f) else ""), Ui.TEXT]]
+	if Refuges.has(f): info.append(["A place of rest", Color(1.0, 0.8, 0.5)])
 	if Bosses.at(f) != "": info.append(["Boss: " + Bosses.title(f), Color("ff9a52")])
 	var lost: Dictionary = Game.profile.lost
 	if not lost.is_empty(): info.append(["%s lost Embers burn on floor %d" % [Loot.short(lost.amount), lost.floor], Color(0.55, 1.0, 0.66)])
@@ -594,7 +611,7 @@ func _gate() -> void:
 		w.text = i[0]
 		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(w)
-	_gateway("The Burning Gate", [["Climb", "", func() -> void:
+	_gateway("The Burning Gate" if from == 1 else "The Stair Up", [["Climb", "", func() -> void:
 		Game.main.close_menu()
 		_host.remove_meta("init")
 		Game.main.go(f)], ["Stay", "", func() -> void: Game.main.close_menu()]], v)
@@ -604,12 +621,21 @@ func _gate() -> void:
 		if not b.disabled: ends[0].focus_neighbor_top = ends[0].get_path_to(b)
 
 
-## Unboxed arrow that changes the floor on the gate.
-func _step(dir: int, on: bool) -> Button:
+## The next refuge from floor f, or the last floor there is that way.
+func _leap(f: int, dir: int) -> int:
+	var to: int = Game.profile.max_floor if dir > 0 else int(Game.main.level) + 1
+	for n: int in Refuges.ALL:
+		if dir > 0 and n > f: return mini(n, to)
+		if dir < 0 and n < f and n > to: to = n
+	return to
+
+
+## Unboxed arrow that changes the floor on the gate. leap = straight to the next refuge.
+func _step(dir: int, on: bool, leap := false) -> Button:
 	var b := Ui.button("", func() -> void:
-		_gate_floor += dir
+		_gate_floor = _leap(_gate_floor, dir) if leap else _gate_floor + dir
 		refresh(), Vector2(84, 68), on)
-	b.accessibility_name = "Next floor" if dir > 0 else "Previous floor"
+	b.accessibility_name = ("Next refuge" if dir > 0 else "Previous refuge") if leap else "Next floor" if dir > 0 else "Previous floor"
 	for k: String in ["normal", "hover", "pressed", "focus", "disabled"]: b.add_theme_stylebox_override(k, StyleBoxEmpty.new())
 	b.draw.connect(func() -> void:
 		var hot := b.is_hovered() or b.has_focus()
@@ -618,26 +644,24 @@ func _step(dir: int, on: bool) -> Button:
 		if hot and not b.disabled:
 			b.draw_circle(at, 30, Color(1.0, 0.45, 0.1, 0.08))
 			b.draw_circle(at, 19, Color(1.0, 0.45, 0.1, 0.10))
-		b.draw_polyline(PackedVector2Array([at + Vector2(-7 * dir, -15), at + Vector2(8 * dir, 0), at + Vector2(-7 * dir, 15)]), c, 4.0, true))
+		for x: float in [-7.0, 7.0] if leap else [0.0]: b.draw_polyline(PackedVector2Array([at + Vector2(x - 7 * dir, -15), at + Vector2(x + 8 * dir, 0), at + Vector2(x - 7 * dir, 15)]), c, 4.0, true))
 	return b
 
 
 func _portal() -> void:
 	var n: int = Game.main.level + 1
-	var home := ["Return to the Hearth", "", func() -> void:
-		Game.main.close_menu()
-		Game.main.go(0)]
+	var home := _ways_back(true)
 	var stay := ["Not yet", "", func() -> void: Game.main.close_menu()]
 	if Game.main.world.flights.on == "down":        # the top of the tower: there is nothing above it
-		_gateway("The Way Home", [home, stay])
+		_gateway("The Way Home", home + [stay])
 		return
-	_gateway("The Way Opens", [["Climb", "Floor %d%s" % [n, ", Boss" if Bosses.at(n) != "" else ""], func() -> void:
+	_gateway("The Way Opens", [["Climb", Refuges.title(n) if Refuges.has(n) else "Floor %d%s" % [n, ", Boss" if Bosses.at(n) != "" else ""], func() -> void:
 		Game.main.close_menu()
-		Game.main.go(n)], home, stay])
+		Game.main.go(n)]] + home + [stay])
 
 
 func _leave() -> void:
-	_gateway("The Stair Down", [_leave_floor(), ["Stay", "", func() -> void: Game.main.close_menu()]])
+	_gateway("The Stair Down", _ways_back() + [["Stay", "", func() -> void: Game.main.close_menu()]])
 
 
 # --- equipment / forge ------------------------------------------------------------------------------

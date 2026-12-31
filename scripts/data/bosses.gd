@@ -3,7 +3,7 @@ extends RefCounted
 ## The ten bosses, where they wait, and what they do. How each kind of attack plays out is in scripts/actors/boss.gd and foe.gd.
 ##
 ## Beyond the fields in foes.gd an attack can have:
-##   phase   from which phase on (0 at once). Phase 2 only exists on the second visit, floors 49 to 96, and for the Shatterer.
+##   phase   from which phase on (0 at once). Phase 2 only exists from floor 49 on.
 ##   next    the attack that follows without a pause.   chained = only ever comes that way.
 ##   every   seconds before it can come again.
 ##   len, width, spread   lanes: how long and wide, and the angle the fan of n covers.
@@ -125,18 +125,19 @@ const ALL := {
 }
 
 const LAST := 100
-## The boss each region ends with, in the order of Looks.ALL. The Crypt and the Cinder Halls have more than one, see below.
-## Halfway through a region waits one already beaten: every boss is met three or four times on floors 1 to 96.
+const WORSE_FROM := 49        ## from this floor on every boss has a third phase
+## The tenth floor of a region belongs to its own boss, who holds the stairs to the next refuge. Two more wait on the way there, beaten before or met again.
+## The first region has the three that bring no region of their own.
 const FLOORS := {
-	3: "butcher", 6: "knight", 9: "witch", 12: "butcher", 15: "knight", 18: "abbess", 21: "witch", 24: "drowned", 27: "abbess", 30: "archivist",
-	33: "drowned", 36: "shades", 39: "archivist", 42: "thorn", 45: "shades", 48: "king",
-	51: "butcher", 54: "knight", 57: "thorn", 60: "witch", 63: "king", 66: "abbess", 69: "witch", 72: "drowned", 75: "knight", 78: "archivist",
-	81: "abbess", 84: "shades", 87: "drowned", 90: "thorn", 93: "butcher", 96: "king", 100: "shatterer"}
+	3: "butcher", 6: "witch", 10: "knight", 14: "butcher", 17: "knight", 20: "witch", 24: "butcher", 27: "witch", 30: "abbess",
+	34: "knight", 37: "abbess", 40: "drowned", 44: "abbess", 47: "drowned", 50: "archivist", 54: "drowned", 57: "archivist", 60: "shades",
+	64: "archivist", 67: "shades", 70: "thorn", 74: "shades", 77: "thorn", 80: "king", 84: "thorn", 87: "king", 90: "knight",
+	94: "butcher", 97: "king", 100: "shatterer"}
 
 
-## The boss on a floor, or "" if guardians hold it. Past the last one the second visit goes round again, bosses and all.
+## The boss on a floor, or "" if guardians hold it. Past the last one the regions go round again, bosses and all.
 static func at(level: int) -> String:
-	if level > LAST: level = Looks.RUINED_FROM + (level - LAST - 1) % (Looks.HEART_FROM - Looks.RUINED_FROM)
+	if level > LAST: level = 1 + (level - LAST - 1) % (Looks.SPAN * (Looks.ALL.size() - 1))
 	return FLOORS.get(level, "")
 
 
@@ -144,10 +145,14 @@ static func title(level: int) -> String:
 	return ALL[at(level)].name
 
 
-## Shares of health at which it moves on to its next phase. The second visit has one more.
+## Has it a third phase on this floor?
+static func worse(level: int) -> bool: return level >= WORSE_FROM
+
+
+## Shares of health at which it moves on to its next phase.
 static func cuts(id: String, level: int) -> Array:
 	if ALL[id].has("cuts"): return ALL[id].cuts
-	return [0.5, 0.25] if Looks.ruined(level) else [0.5]
+	return [0.5, 0.25] if worse(level) else [0.5]
 
 
 static func attack(id: String, move: String) -> Dictionary:
@@ -156,8 +161,8 @@ static func attack(id: String, move: String) -> Dictionary:
 	return {}
 
 
-## First floor where a boss waits, or its first on the second visit. 0 if there is no such boss.
-static func first_floor(id: String, ruin := false) -> int:
+## First floor where a boss waits, or the first where it has its third phase. 0 if there is no such boss.
+static func first_floor(id: String, third := false) -> int:
 	for n: int in FLOORS:
-		if FLOORS[n] == id and (n >= Looks.RUINED_FROM or not ruin): return n
+		if FLOORS[n] == id and (worse(n) or not third): return n
 	return 0

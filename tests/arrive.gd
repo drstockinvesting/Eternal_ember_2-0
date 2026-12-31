@@ -8,6 +8,10 @@ static func at(n: int, from := 1) -> void:
 	var p := Game.profile
 	var bot := TestBot.new()
 	for f in range(from, n):
+		if Refuges.has(f):            # nothing to fight there
+			p.max_floor = f + 1
+			p.best_floor = f
+			continue
 		var k := 2.0 if DungeonGen.is_big(f) else 1.0
 		var kills := (45.0 + 11.0 * mini(f, 9)) * k
 		p.max_floor = f + 1

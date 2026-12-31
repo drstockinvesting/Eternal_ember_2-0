@@ -13,6 +13,17 @@ const LOOKS := {
 	"prince": {"model": "Rogue_Hooded", "off": ["cape"], "dye": Color(1.1, 0.62, 0.3, 0.92)},
 	"captain": {"model": "Knight", "off": [], "weapon": "sword_1handed", "left": "Skeleton_Shield_Large_A", "size": 1.04},
 	"hunter": {"model": "Rogue_Hooded", "off": [], "weapon": "Skeleton_Crossbow", "size": 0.98},
+	# in the refuges (data/refuges.gd)
+	"smith": {"model": "Mage", "hair": Color(0.36, 0.2, 0.12), "off": ["helmet", "cape"], "dye": Color(1.0, 0.6, 0.36, 0.9), "size": 1.0},
+	"striker": {"model": "Barbarian", "hair": Color(0.36, 0.2, 0.12), "off": ["helmet", "cape"], "dye": Color(0.8, 0.52, 0.36, 0.85), "size": 1.08},
+	"cook": {"model": "Mage", "hair": Color(0.56, 0.53, 0.5), "off": ["helmet", "cape"], "dye": Color(1.1, 0.98, 0.78, 0.85), "wear": [["hips", "skirt_ochre"]], "size": 0.97},
+	"cloaked": {"model": "Mage", "hair": Color(0.3, 0.2, 0.12), "off": ["helmet"], "dye": Color(1.35, 0.2, 0.14, 0.92), "size": 0.62},
+	"ferryman": {"model": "Rogue_Hooded", "off": [], "dye": Color(0.42, 0.72, 0.78, 0.9), "weapon": "staff", "size": 1.03},
+	"scribe": {"model": "Mage", "hair": Color(0.66, 0.66, 0.68), "off": ["helmet"], "dye": Color(0.6, 0.52, 1.0, 0.9), "size": 0.98},
+	"gardener": {"model": "Rogue_Hooded", "off": ["cape"], "dye": Color(0.62, 0.9, 0.36, 0.9), "size": 0.97},
+	"maid": {"model": "Mage", "hair": Color(0.2, 0.15, 0.12), "off": ["helmet", "cape"], "dye": Color(0.62, 0.7, 0.95, 0.9), "wear": [["hips", "skirt_blue"]], "size": 0.94},
+	"footman": {"model": "Mage", "hair": Color(0.34, 0.25, 0.16), "off": ["helmet", "cape"], "dye": Color(1.15, 0.3, 0.24, 0.9), "size": 1.0},
+	"last_guard": {"model": "Knight", "off": ["cape"], "weapon": "sword_1handed", "left": "Skeleton_Shield_Large_A", "size": 1.04},
 	"townsman": {"model": "Barbarian", "hair": Color(0.28, 0.26, 0.24), "off": ["helmet", "cape"], "dye": Color(0.6, 0.6, 0.72, 0.7), "weapon": "axe_2handed", "size": 1.0},
 }
 

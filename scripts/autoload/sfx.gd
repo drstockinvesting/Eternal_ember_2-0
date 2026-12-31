@@ -9,6 +9,8 @@ var _last := {}
 var _music: Array[AudioStreamPlayer] = []
 var _music_idx := 0
 var _track := ""
+var _place: AudioStreamPlayer        # what a place sounds like (assets/audio/amb_*)
+var _place_id := ""
 
 
 func _ready() -> void:
@@ -28,6 +30,9 @@ func _ready() -> void:
 		m.volume_db = -60.0
 		add_child(m)
 		_music.append(m)
+	_place = AudioStreamPlayer.new()
+	_place.bus = "Fx"
+	add_child(_place)
 
 
 func _stream(id: String) -> AudioStream:
@@ -82,6 +87,21 @@ func music(id: String) -> void:
 	cur.volume_db = -40.0
 	cur.play()
 	tw.tween_property(cur, "volume_db", -8.0, 1.2)
+
+
+## The background of a place, looped until the next. "" = none.
+func ambience(id: String, vol := -14.0) -> void:
+	if id == _place_id: return
+	_place_id = id
+	_place.stop()
+	var s := _stream("amb_" + id) as AudioStreamWAV if id != "" else null
+	if s == null: return
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_end = int(s.get_length() * s.mix_rate)
+	_place.stream = s
+	_place.volume_db = -40.0
+	_place.play()
+	create_tween().tween_property(_place, "volume_db", vol, 1.5)
 
 
 func set_volumes(music_v: float, fx_v: float) -> void:

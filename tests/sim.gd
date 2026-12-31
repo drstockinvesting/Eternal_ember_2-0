@@ -37,6 +37,9 @@ func run(sd: int) -> void:
 	var n := first
 	var tries := 0
 	while n <= floors and tries < max_tries:
+		if Refuges.has(n):
+			n += 1
+			continue
 		tries += 1
 		m._load_world(n)
 		Game.player.restore()
@@ -70,7 +73,7 @@ func run(sd: int) -> void:
 			Game.player.hp, Game.stats.hp, Game.stats.damage, Game.stats.armor, Game.stats.crit * 100, Game.profile.kills - k0, Game.player.flasks, Game.profile.embers, Game.profile.shards])
 		if dead[0]:
 			for i in 260: await get_tree().physics_frame      # let the real death flow run
-			if m.level != 0: printerr("death flow did not return to hub")
+			if m.level != Refuges.below(n): printerr("death flow did not lead to the last refuge")
 		else:
 			Game.player.died.disconnect(cb)
 			for i in 240: await get_tree().physics_frame      # collect rewards

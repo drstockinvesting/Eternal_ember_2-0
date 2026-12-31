@@ -33,6 +33,7 @@ var _mark_lights: Array[OmniLight3D] = []    # one at each landmark that gives l
 var torches: Array[Vector3] = []             # every wall torch, lit or merely burning
 var gloom := 0.0                             # 0..1, how far a hazard has swallowed the light around the hero
 var _env: Environment
+var _moonlight: DirectionalLight3D
 var blackout := false                        # every light on the walls is out
 var _seen_gloom := 0.0
 
@@ -51,6 +52,10 @@ func walkable(p: Vector3) -> bool:
 
 ## Is this tile under the open sky, with no wall or pier of its look? (dungeon.gd, floor 100)
 func open_air(_t: Vector2i) -> bool: return false
+
+
+## Does the floor end here in thin air? Then nothing hides what lies beyond, and only bodies are held back, never the camera.
+func sheer(_t: Vector2i, _d: Vector2i) -> bool: return false
 
 
 ## The masonry and flagstones here.
@@ -138,6 +143,8 @@ func setup_environment() -> void:
 	sun.directional_shadow_max_distance = 32.0
 	sun.shadow_opacity = 0.85
 	add_child(sun)
+	_moonlight = sun
+	if theme.storm > 0.0: add_child(Storm.new(self, theme.storm))
 	# Soft warm pool around the hero: the fight always reads, the room beyond stays dark.
 	_hero_light.light_color = Color(1.0, 0.8, 0.6)
 	_hero_light.light_energy = 1.7
@@ -178,8 +185,9 @@ func build_tiles() -> void:
 			var kind := "rib" if posmod(t.x + t.y, 3) == 0 else ("plain" if r < 0.6 else ("niche" if r < 0.86 else "ruin"))
 			if _arches.has([t, d]): continue
 			if dress.randf() < theme.ruin_walls: kind = "ruin"
-			if not open_air(t): _walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
-			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), body)
+			var ends := sheer(t, d)
+			if not open_air(t) and not ends: _walls[[t, d]] = ["plain" if t in _stair_tiles else kind, Transform3D(Basis(Vector3.UP, yaw), p)]
+			box(Vector3(T, 5, 1), Transform3D(Basis(Vector3.UP, yaw), p + Vector3.UP * 2.5), props if ends else body)
 		for c in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 			corners[t + c] = true
 	for c: Vector2i in corners:       # cover convex wall corners
@@ -187,6 +195,7 @@ func build_tiles() -> void:
 		for o in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
 			if tiles.has(c + o): n += 1
 			if open_air(c + o): n -= 9
+			for d in DungeonGen.DIRS: if tiles.has(c + o) and not tiles.has(c + o + d) and sheer(c + o, d): n -= 9
 		if n == 3:
 			batch("pier", c, Transform3D(Basis.IDENTITY, Vector3(c.x * T, 0, c.y * T)))
 			box(Vector3(1.4, 5, 1.4), Transform3D(Basis.IDENTITY, Vector3(c.x * T, 2.5, c.y * T)), body)
@@ -249,6 +258,7 @@ func _stone() -> ShaderMaterial:
 
 ## A flame in this look's colour.
 func _fire(size: float) -> MeshInstance3D:
+	if theme.unlit: return MeshInstance3D.new()
 	return Game.fx.flame(size, theme.torch, theme.cold)
 
 
@@ -319,6 +329,7 @@ func open_stairs(way: String) -> void:
 			var f := _fire(1.0)
 			node.add_child(f)
 			f.position = p + Vector3.UP * 1.3
+		if theme.unlit: for a: OmniLight3D in [l, far]: a.light_energy *= 0.3
 	else:
 		for k: float in [-1.0, 1.0]:          # braziers beside the arch, to be found from across the room
 			var p := Vector3(k * 1.95, 0, 1.0)
@@ -336,11 +347,16 @@ func open_stairs(way: String) -> void:
 		l.light_energy = 3.5
 		l.light_specular = 0.0          # or it glints in the joints on the far side of the wall
 		l.position = Vector3(0, 2.7, -2.0)
+		if theme.unlit: for a: OmniLight3D in [l, glow]: a.light_energy *= 0.25
 		_mounted_torch(node, Vector3(0, 2.95, -7.6))
 		var dark := StandardMaterial3D.new()
 		dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		dark.albedo_color = theme.fog
 		dark.disable_fog = true
+		if theme.day:                       # bright fog would show in here
+			dark.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			dark.albedo_color = Color(0.2, 0.195, 0.185)
+			dark.roughness = 1.0
 		_stair_part(node, "stairs_up_shell", Vector3.ZERO).material_override = dark
 		# Part of the wall for the camera too, unlike the way down: it never looks into the stairwell from behind or above.
 		for k: float in [-1.0, 1.0]:
@@ -448,6 +464,7 @@ func torch(t: Vector2i, d: Vector2i, light: bool) -> void:
 	var tip := p + Vector3(-d.x, 0, -d.y) * 0.42 + Vector3.UP * 0.55
 	if theme.flame > 0.0:
 		var f := _fire(theme.flame)
+		if theme.storm > 0.0: f.visibility_range_end = 38.0       # over walls this low one would see them all across the floor
 		add_child(f)
 		f.position = tip
 	torches.append(tip)

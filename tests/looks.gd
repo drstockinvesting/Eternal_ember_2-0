@@ -3,6 +3,7 @@ extends Node
 ## godot res://tests/looks.tscn -- <folder> <floor>...        (Q=0 low quality, ROOM=boss|start|combat|guardian picks the room; the way down stands open in the last two,
 ## HAZARD=fire and so on shows a room with that hazard; otherwise a room without any,
 ## DANGER=1 adds foes and the marks of their attacks, to see that both stand out;
+## FLASH=1 waits for lightning, on the Storm Stair;
 ## CLOSE=1 shows the landmark and the breakables from nearby instead)
 
 
@@ -13,11 +14,27 @@ func _ready() -> void:
 	Game.profile.tutorial = 99
 	if OS.has_environment("Q"): Game.profile.settings.quality = int(OS.get_environment("Q"))
 	Game.recompute()
+	_deaf()
 	add_child(load("res://scenes/main.tscn").instantiate())
 	run.call_deferred()
 
 
+## Pictures are taken in a window: no key or mouse of whoever is at the computer may reach the game.
+func _deaf() -> void:
+	get_window().unfocusable = true
+	get_window().mouse_passthrough = true
+	get_viewport().set_disable_input(true)
+	for a in InputMap.get_actions(): InputMap.action_erase_events(a)
+
+
 func shot(path: String) -> void:
+	if OS.has_environment("FLASH"):          # lightning, on the Storm Stair
+		await get_tree().create_timer(0.5).timeout
+		for c in Game.main.world.get_children(): if c is Storm: c._flash = 1.0
+		await get_tree().create_timer(0.1).timeout
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg(path, 0.9)
+		return
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(path, 0.9)

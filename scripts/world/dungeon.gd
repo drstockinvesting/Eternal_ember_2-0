@@ -50,7 +50,7 @@ func build(lvl: int, seed_v: int) -> void:
 	open_stairs("back")
 	seal_stairs()
 	if _top_id >= 0: top = TowerTop.raise(self, rooms[_top_id])
-	add_interactable(stairs.back * Vector3(0, 0, -4.0), "Descend to the Hearth", func() -> void: Game.main.open_menu("leave"), 5.2)
+	add_interactable(stairs.back * Vector3(0, 0, -4.0), "Descend", func() -> void: Game.main.open_menu("leave"), 5.2)
 	hazards = layout.hazards
 	for h: Dictionary in hazards:
 		if h.end == "switch": h["wall"] = _switch_wall(rooms[h.source])

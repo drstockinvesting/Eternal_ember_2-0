@@ -38,6 +38,8 @@ jobs:
         run: godot --headless res://tests/unit.tscn
       - name: Mechanics tests
         run: timeout 300 godot --headless --audio-driver Dummy --fixed-fps 60 res://tests/mechanics.tscn
+      - name: Refuge tests
+        run: timeout 300 godot --headless --audio-driver Dummy --fixed-fps 60 res://tests/refuges.tscn
       - name: Bot plays 3 floors
         run: |
           timeout 600 godot --headless --audio-driver Dummy --fixed-fps 60 res://tests/sim.tscn -- 5 3 0.85 2>&1 | tee sim.log

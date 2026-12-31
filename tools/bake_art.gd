@@ -1,6 +1,6 @@
 extends SceneTree
 ## Turns the flat-colour KayKit (CC0) models into PBR-ready meshes, and builds the dungeon masonry.
-##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs, "-- looks" "-- bosses" or "-- story" for only what tools/bake_looks.gd, bake_bosses.gd or bake_story.gd makes)
+##   godot --headless --path . -s tools/bake_art.gd              (add "-- stairs" to rebuild only the stairs, "-- looks" "-- bosses" "-- refuges" or "-- story" for only what tools/bake_looks.gd, bake_bosses.gd, bake_refuges.gd or bake_story.gd makes)
 ## Per triangle: palette swatch -> material layer + graded colour. Per vertex: ray-cast ambient occlusion,
 ## box-projected UVs in metres and tangents. Characters lose the oversized toy head.
 
@@ -9,7 +9,7 @@ const LAYERS: Array[String] = ["wall_ashlar", "wall_brick", "floor_flag", "dirt"
 const SCALE: Array[float] = [0.25, 0.25, 0.25, 0.3, 0.45, 0.8, 0.9, 2.2, 0.7, 0.25, 0.25, 0.25, 0.25, 0.3, 0.25, 0.25]   # UV per metre
 const BASE := {WOOD: Color(0.4, 0.3, 0.22), MARBLE: Color(0.64, 0.62, 0.59)}      # masonry colour, 0.5 grey unless named here
 ## Wall kinds: [surface, what the floor around its stairs is made of]
-const MASONRY := {"ashlar": [ASHLAR, FLAG], "brick": [BRICK, FLAG], "rock": [ROCK, FLAG], "ossuary": [OSSUARY, FLAG], "shelf": [WOOD, WOOD], "roots": [ROCK, DIRT], "court": [MARBLE, MARBLE], "glass": [GLASS, GLASS]}
+const MASONRY := {"ashlar": [ASHLAR, FLAG], "brick": [BRICK, FLAG], "rock": [ROCK, FLAG], "ossuary": [OSSUARY, FLAG], "shelf": [WOOD, WOOD], "roots": [ROCK, DIRT], "court": [MARBLE, MARBLE], "glass": [GLASS, GLASS], "storm": [ASHLAR, FLAG]}
 const OUT := "res://assets/baked/"
 const SKULL := {"Knight": 0.66, "Barbarian": 0.62, "Mage": 0.64, "Rogue_Hooded": 0.64, "Skeleton_Minion": 0.64, "Skeleton_Warrior": 0.66, "Skeleton_Rogue": 0.65, "Skeleton_Mage": 0.65}
 ## Limb stretch along each bone. Meshes, rest pose, skin and every animation are rebuilt to match.
@@ -37,6 +37,11 @@ func _init() -> void:
 		print("baked %d meshes" % log_n)
 		quit()
 		return
+	if "refuges" in OS.get_cmdline_user_args():
+		load("res://tools/bake_refuges.gd").new().bake(self)
+		print("baked %d meshes" % log_n)
+		quit()
+		return
 	if "bosses" in OS.get_cmdline_user_args():
 		load("res://tools/bake_bosses.gd").new().bake(self)
 		print("baked %d meshes" % log_n)
@@ -54,6 +59,7 @@ func _init() -> void:
 	for f in ["chest", "chest_gold"]: chest(f)
 	masonry()
 	looks()
+	load("res://tools/bake_refuges.gd").new().bake(self)
 	load("res://tools/bake_story.gd").new().bake(self)
 	print("baked %d meshes" % log_n)
 	quit()

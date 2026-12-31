@@ -207,22 +207,22 @@ func check() -> void:
 
 func _schedule() -> void:
 	var met := {}
-	for n in range(1, 97):
-		ok((Bosses.at(n) != "") == (n % 3 == 0), "floor %d: %s" % [n, "a boss" if n % 3 == 0 else "guardians"]) if (Bosses.at(n) != "") != (n % 3 == 0) else null
-		if Bosses.at(n) != "": met[Bosses.at(n)] = met.get(Bosses.at(n), 0) + 1
-	ok(met.size() == 9, "nine bosses down to floor 96")
-	for id: String in met: ok(met[id] in [3, 4], "%s is met %d times" % [id, met[id]])
 	var seen := {}
-	for n in range(3, 97, 3):
+	for n in range(1, 101):
+		var due := n in [3, 6, 10] or (n > 10 and n % 10 in [0, 4, 7])
 		var id := Bosses.at(n)
-		var ends: bool = n % 6 == 0
-		if n == 12 or (n > 12 and not ends): ok(seen.has(id), "floor %d is a rematch" % n)
-		if n > 12 and n <= 48 and ends: ok(not seen.has(id), "floor %d ends its region with a new boss" % n)
-		if n > 48 and ends and n > 60: ok(Bosses.at(n - 48) == id, "floor %d ends its region with the same boss again" % n)
+		if (id != "") != due: ok(false, "floor %d: %s" % [n, "a boss" if due else "guardians"])
+		if id == "": continue
+		if n >= 30 and n <= 80 and n % 10 == 0: ok(not seen.has(id), "floor %d ends its region with a new boss" % n)
+		elif n > 10 and n < 100: ok(seen.has(id), "floor %d is a rematch" % n)
+		if id == Bosses.at(n - 3) or id == Bosses.at(n - 4): ok(false, "floor %d: the same boss twice in a row" % n)
 		seen[id] = true
-	ok(Bosses.at(51) == "butcher" and Bosses.at(54) == "knight" and Bosses.at(60) == "witch", "the old three on 51, 54 and 60")
-	ok(Bosses.at(97) == "" and Bosses.at(98) == "" and Bosses.at(99) == "" and Bosses.at(100) == "shatterer", "guardians on 99, the Shatterer on 100")
-	ok(Bosses.at(103) == "butcher" and Bosses.at(148) == "king" and Bosses.at(151) == "butcher", "past 100 the second visit goes round again")
+		met[id] = met.get(id, 0) + 1
+	ok(met.size() == 10 and met.shatterer == 1, "ten bosses up to floor 100, the Shatterer on the last alone")
+	for id: String in met: if id != "shatterer": ok(met[id] in [3, 4], "%s is met %d times" % [id, met[id]])
+	ok(Bosses.at(90) == "knight" and Bosses.at(10) == "knight", "Malgrave ends the first region and comes back to end the Storm Stair")
+	ok(Bosses.at(98) == "" and Bosses.at(99) == "" and Bosses.at(100) == "shatterer", "guardians on 99, the Shatterer on 100")
+	ok(Bosses.at(103) == "butcher" and Bosses.at(190) == "knight" and Bosses.at(193) == "butcher", "past 100 they go round again")
 	for n in range(1, 400): if Bosses.at(n) == "shatterer" and n != 100: ok(false, "only one Shatterer")
 	for id: String in Bosses.ALL:
 		for a: Dictionary in Bosses.ALL[id].attacks:
@@ -230,9 +230,9 @@ func _schedule() -> void:
 	ok(DungeonGen.generate(5, 99).rooms.any(func(r: Dictionary) -> bool: return r.type == "guardian"), "floor 99 has a guardian room")
 
 
-## Boss awake, hero in front, nothing decided by chance.
-func face_off(n: int, phase := 0) -> Boss:
-	var d := enter(n)
+## Boss awake, hero in front, nothing decided by chance. where = a floor, or the boss itself.
+func face_off(where: Variant, phase := 0) -> Boss:
+	var d := enter(where if where is int else Bosses.first_floor(where))
 	while the_boss() == null or not d._spawn_q.is_empty(): await get_tree().physics_frame
 	var b := the_boss()
 	Game.player.god = false
@@ -257,7 +257,7 @@ func use(b: Boss, id: String) -> void:
 func _tricks() -> void:
 	var p := Game.player
 	# The Abbess in the ice
-	var b := await face_off(18, 1)
+	var b := await face_off("abbess", 1)
 	use(b, "pillars")
 	await frames(80)
 	ok(b.mode == "hide" and b.parts.size() == 4 and b not in Game.foes and not b.model.visible, "Eirwen hides, four pillars stand")
@@ -276,23 +276,23 @@ func _tricks() -> void:
 	await frames(int(60 * (Boss.HIDE_TIME + 1.5)))
 	ok(b.mode == "" and b.state != Foe.S.STUN and b.alive, "left alone she comes out by herself")
 	# Breath
-	b = await face_off(18)
+	b = await face_off("abbess")
 	use(b, "breath")
 	await frames(90)
 	ok(p.hp < Game.stats.hp, "frost breath hurts in front of her")
 	# Orrin
-	b = await face_off(24)
+	b = await face_off("drowned")
 	use(b, "anchor")
 	await frames(85)
 	ok(p.hp < Game.stats.hp and p.global_position.distance_to(b.global_position) < 4.0, "the anchor drags the hero in (%.1f m)" % p.global_position.distance_to(b.global_position))
-	b = await face_off(24)
+	b = await face_off("drowned")
 	use(b, "anchor")
 	await frames(20)
 	p.teleport(p.global_position + Vector3(4, 0, 0), PI)
 	await frames(70)
 	ok(p.hp == Game.stats.hp and p.global_position.distance_to(b.global_position) > 5.0, "beside its path it misses")
 	for how: String in ["stand", "dodge", "jump"]:
-		b = await face_off(24)
+		b = await face_off("drowned")
 		b._send_waves(1, 10.0)
 		var w := b.waves[0]
 		while not b.waves.is_empty():
@@ -304,7 +304,7 @@ func _tricks() -> void:
 			if gap < 2.4 and gap > 2.0 and how != "stand" and p.state == Player.S.MOVE and p.is_on_floor(): p.buffer(how)
 		ok((p.hp == Game.stats.hp) == (how == "jump"), "wave: %s %s" % [how, "clears it" if how == "jump" else "does not help"])
 	# The Archivist
-	b = await face_off(30, 1)
+	b = await face_off("archivist", 1)
 	p.god = true
 	use(b, "lights_out")
 	await frames(75)
@@ -322,7 +322,7 @@ func _tricks() -> void:
 	await frames(20)
 	ok(d.cleared_exit, "floor cleared")
 	# The Shades
-	b = await face_off(36)
+	b = await face_off("shades")
 	ok(Game.hud.bosses.size() == 2, "two Shades")
 	var o := b.partner()
 	b._begin(Bosses.attack(b.kind, "flurry"))
@@ -330,16 +330,12 @@ func _tricks() -> void:
 	d = Game.main.world
 	b._hurt(1e12)
 	await frames(5)
-	ok(o.alive and o.phase == 1 and not d.cleared_exit, "one falls, the other rages")
+	ok(o.alive and o.phase == 2 and not d.cleared_exit, "one falls, the other rages")
 	o._hurt(1e12)
 	await frames(5)
 	ok(d.cleared_exit, "both down, floor cleared")
-	b = await face_off(84)
-	o = b.partner()
-	b._hurt(1e12)
-	ok(o.phase == 2, "in the ruins it rages further")
 	# Mother Thorn
-	b = await face_off(42)
+	b = await face_off("thorn")
 	p.god = true
 	b.hp = b.max_hp * 0.8
 	use(b, "blooms")
@@ -350,16 +346,16 @@ func _tricks() -> void:
 	ok(b.parts.size() == 2, "a heavy blow and a light one cut a bloom")
 	await frames(int(60 * Boss.BLOOM_TIME))
 	ok(absf(b.hp / b.max_hp - 0.8 - 2 * Boss.BLOOM_HEAL) < 0.002 and b.parts.is_empty(), "the other two heal her")
-	b = await face_off(42)
+	b = await face_off("thorn")
 	use(b, "roots")
 	await frames(80)
 	ok(p.hp < Game.stats.hp, "roots strike along their lines")
 	# Aurelian
-	b = await face_off(48)
+	b = await face_off("king")
 	p.god = true
 	for i in 3: b.parried()
 	ok(b.state == Foe.S.STUN and b.poise <= 0.0, "three perfect guards break the king's stance")
-	b = await face_off(48)
+	b = await face_off("king")
 	p.god = true
 	use(b, "stance")
 	await frames(20)
@@ -367,7 +363,7 @@ func _tricks() -> void:
 	b.take_hit(100.0, false, {})
 	ok(b._atk.id == "answer" and hp0 - b.hp < 30.0, "striking his raised guard is answered")
 	# Phases
-	for n: int in [48, 63, 100]:
+	for n: int in [30, 64, 100]:
 		b = await face_off(n)
 		p.god = true
 		var seen := 0
@@ -379,7 +375,7 @@ func _tricks() -> void:
 			b.mode = ""
 			b._clear_parts()
 			seen = b.phase
-		ok(seen == (1 if n == 48 else 2), "floor %d: %d phases" % [n, seen + 1])
+		ok(seen == (1 if n == 30 else 2), "floor %d: %d phases" % [n, seen + 1])
 	# The ending, once
 	Game.profile.ended = false
 	b = await face_off(100)

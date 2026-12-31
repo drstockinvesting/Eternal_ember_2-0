@@ -148,11 +148,13 @@ func stage(w: World) -> void:
 	camera.cam.far = 90.0
 	camera.rest = -0.5
 	camera.look_up = 0.3
+	Sfx.ambience("")
 	world = w
 	_root3d.add_child(w)
 
 
 func _load_world(n: int) -> void:
+	var from_above := n < level
 	level = n
 	if n == 0:
 		var h := Hub.new()
@@ -160,6 +162,14 @@ func _load_world(n: int) -> void:
 		h.build()
 		player.teleport(h.spawn, PI)
 		camera.snap(h.spawn, 0.0)
+	elif Refuges.has(n):
+		var r := Refuge.new()
+		stage(r)
+		r.build(n, from_above)
+		player.teleport(r.spawn, PI)
+		camera.snap(r.spawn, 0.0)
+		Game.profile.max_floor = maxi(Game.profile.max_floor, n + 1)      # nothing to win here before one may go on
+		Game.profile.best_floor = maxi(Game.profile.best_floor, n)
 	else:
 		var d := Dungeon.new()
 		stage(d)
@@ -174,7 +184,7 @@ func _load_world(n: int) -> void:
 const ARRIVE := Vector3(0, 0, 3.4)        ## where a floor starts, seen from the head of the stairs that lead up to it
 
 ## Changes floor, by the stairs if the hero stands at them. The hero walks up onto a new floor, the stairs behind.
-## Coming home, the hero comes down out of the burning gate.
+## Going back to the Hearth or to a refuge, the hero comes down out of the stairs that lead on from there.
 func go(n: int, arrive := true) -> void:
 	if _busy: return
 	_busy = true
@@ -182,23 +192,24 @@ func go(n: int, arrive := true) -> void:
 	hud.prompt = ""
 	player.control = false
 	var by: String = world.nearest_interactable(player.global_position).get("label", "")
+	var down := n < level
 	if n > level and by == "Climb": await _leave_by("on")
-	elif n < level and by == "Descend to the Hearth": await _leave_by("back")
+	elif n < level and by == "Descend": await _leave_by("back")
 	elif n < level and by == "Return to the Hearth": await _leave_by("on")
 	await _fade_to(1.0)
 	player.walk = Vector3.ZERO
 	_load_world(n)
 	player.restore()
 	Game.save_game()
-	var by_stairs: Transform3D = world.stairs.on if n == 0 else world.stairs.back
+	var by_stairs: Transform3D = world.stairs.on if down else world.stairs.back
 	if arrive:
-		var step := by_stairs * (Vector3(0, 1.4, -3.2) if n == 0 else Vector3(0, -1.0, -3.6))
+		var step := by_stairs * (Vector3(0, 1.4, -3.2) if down else Vector3(0, -1.0, -3.6))
 		player.teleport(step, atan2(by_stairs.basis.z.x, by_stairs.basis.z.z))
 		camera.snap(step, atan2(-by_stairs.basis.z.x, -by_stairs.basis.z.z))
 	for i in 2: await get_tree().process_frame
 	_fade_to(0.0, 0.6)
-	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), Looks.floor_line(n))
-	if arrive: await _stroll(by_stairs * (Vector3(0, 0, 7.0) if n == 0 else ARRIVE), 3.5)
+	if n > 0: hud.banner(world.theme.name.to_upper(), Color(0.95, 0.85, 0.7), Refuges.floor_line(n))
+	if arrive: await _stroll(by_stairs * (Vector3(0, 0, 7.0 if n == 0 else 4.6) if down else ARRIVE), 3.5)
 	player.walk = Vector3.ZERO
 	player.control = true
 	_busy = false
@@ -286,7 +297,7 @@ func _on_death() -> void:
 	await get_tree().create_timer(3.0).timeout
 	await _fade_to(1.0, 0.6)
 	camera.cinematic = 0.0
-	_load_world(0)
+	_load_world(Refuges.below(level))
 	player.restore()
 	player.model.play("Idle", 1.0, 0.0)
 	_fade_to(0.0, 0.8)
@@ -340,7 +351,7 @@ func _process(_dt: float) -> void:
 		elif menus.current == "character": close_menu()
 		return
 	if menus.current != "": return
-	if story and story.busy:
+	if (story and story.busy) or (world is Refuge and (world as Refuge).busy):
 		hud.prompt = ""
 		return
 	var i := world.nearest_interactable(player.global_position) if player.state == Player.S.MOVE else {}

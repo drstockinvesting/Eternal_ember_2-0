@@ -3,7 +3,8 @@ extends Node
 ## godot res://tests/play.tscn -- <floor or look> [ruined] [fire|poison|lightning|shadow|frost|blood|hands|water] [set] [pieces]
 ## godot res://tests/play.tscn -- <boss> [ruined] ...      straight to that boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
 ## godot res://tests/play.tscn -- story [village|mountain|cave|hunt|prince]      the opening, from that chapter on
-## Looks: crypt cinder ossuary vault library abyss roots court heart. "ruined" after one goes to its second visit.
+## Looks: crypt cinder ossuary vault library abyss roots court storm heart. "ruined" after one goes to its upper half.
+## godot res://tests/play.tscn -- <refuge>      quench warm dock candle chapel garden servants balcony keeper
 ## Naming a hazard fills every hazard room of the floor (11 and deeper) with it.
 ## Naming a set (vanguard, storm, cinder, warlord, grave, glass, sky, dusk) dresses the hero in it, all 5 pieces unless told otherwise.
 
@@ -23,6 +24,7 @@ func _ready() -> void:
 	var n := 5
 	var to_boss := a.size() > 0 and Bosses.first_floor(a[0]) > 0
 	if to_boss: n = Bosses.first_floor(a[0], "ruined" in a)
+	elif a.size() > 0 and Refuge.PLANS.has(a[0]): n = Refuges.ALL.keys().filter(func(f: int) -> bool: return Refuges.ALL[f].id == a[0])[0]
 	elif a.size() > 0: n = maxi(1, int(a[0]) if a[0].is_valid_int() else Looks.first_floor(a[0], "ruined" in a))
 	var set_id := ""
 	var pieces := 5

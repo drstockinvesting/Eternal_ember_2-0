@@ -30,12 +30,13 @@ Die and your Embers stay where you fell. Die again before reclaiming them and th
 - **Defence:** dodge (last-moment = *Ember Time* slow motion), guard (last-moment = *Perfect Guard* and riposte). Red flashes cannot be guarded.
 - **Style rank D to SSS:** rewards variety; higher ranks raise Embers and loot quality.
 - **Enemies:** 5 mob types, 5 elite modifiers. Attack tokens keep crowds fair.
-- **Bosses:** 10, on every third floor. Butcher, Malgrave and Veyra hold floors 3, 6 and 9; from floor 13 each region ends with its own: Eirwen, the Winter Abbess (hides in ice pillars, breathes frost), Captain Orrin, the Drowned (drags you in with his anchor, sends waves to jump), the Archivist (puts out the lights and walks among copies), the Twin Shades (two at once), Old Mother Thorn (roots in lines, blooms that heal her), King Aurelian, the Gilded (a duel; perfect guards break his stance). The boss floors halfway through a region are rematches. From floor 49 each has a third phase with an attack more. The Shatterer waits on floor 100, in the broken room at the top of the great tower under the open sky, with some of everyone's tricks; a short ending follows the first time he falls.
+- **Bosses:** 10, three in every ten floors. The Butcher, Veyra and Malgrave hold floors 3, 6 and 10; from floor 30 to 80 each region ends with its own, who guards the stairs to the next refuge: Eirwen, the Winter Abbess (hides in ice pillars, breathes frost), Captain Orrin, the Drowned (drags you in with his anchor, sends waves to jump), the Archivist (puts out the lights and walks among copies), the Twin Shades (two at once), Old Mother Thorn (roots in lines, blooms that heal her), King Aurelian, the Gilded (a duel; perfect guards break his stance). The other boss floors are rematches, and Malgrave comes back on floor 90. From floor 49 each has a third phase with an attack more. The Shatterer waits on floor 100, in the broken room at the top of the great tower under the open sky, with some of everyone's tricks; a short ending follows the first time he falls.
 - **Loot:** Common 70%, Magic 15%, Rare 10%, Epic 4%, Legendary 1%, and Set pieces apart from these. A rarer tier is also stronger: on the same floor the worst of a tier beats the best of the one below. Legendaries exist from floor 10. Bosses never drop Common gear (Magic 50%, Rare 33%, Epic 13%, Legendary 3%). Magic find and style rank raise the odds. The hero starts in Hunting Gear: damage on the weapons, armor on the leathers, nothing else. 9 legendary powers. Chest armor changes your character's body.
 - **Sets:** 8 of them (two per armor type) with 2, 4 and 5-piece bonuses, in five slots: helm, chest, gloves, boots, amulet. Two are built around room hazards. They drop from floor 20, about 3 pieces a floor, and lean toward the set you wear most: a full set takes about 4 floors, one you have picked out about 6.
 - **Progression:** 5 attributes, 6 active and 8 passive skills (a point at the Hearth teaches one; using it earns the experience that ranks it up, and passives learn from every kill), forge tempering to +10, property reforging, salvage.
 - **Floors:** endless, procedurally generated. Floors 1 to 4 are small (6 to 8 rooms); from floor 5 they have 16 to 20. Difficulty is tuned down to floor 100. Mobs deal half damage on floors 1 to 10 (`GENTLE` in `foes.gd`); bosses do not.
-- **Regions:** a new look every 6 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court. From floor 49 the hero passes through them again in ruins: darker, more broken, the light changed. Floors 97 to 100 are the Shattered Heart. Past 100 the ruined regions and their bosses go round again.
+- **Regions:** a new look every 10 floors, each with its own walls, props, light and a landmark in its big rooms: Hollow Crypt, Cinder Halls, Frozen Ossuary, Drowned Vault, Starless Library, Pale Abyss, Rootworks, Gilded Court, Storm Stair (no roof: rain, wind and lightning), Shattered Heart. The upper half of each is in ruins: darker, more broken, the light changed. Past floor 100 the ruined regions and their bosses go round again. Every floor of the Cinder Halls, the Ossuary and the Storm Stair has the hazard the place is known for (`HOME` in `hazards.gd`).
+- **Refuges:** floors 11, 21 ... 91 are places of rest without a fight, each unlike the others and tied to the ten floors above it: the Quenching Room, the Warm Room, the Lantern Dock, the Last Candle, the Empty Chapel, the Queen's Garden, the Servants' Passage, the Broken Balcony, the Ember Keeper's Room. One can rest and level up there, falling further up one wakes in the last one, and the Burning Gate leads to any of them. Who is there tells what they saw of King Edric. New skills and the forge are only at the Hearth.
 - **Room hazards:** from floor 11, 2 rooms a floor, rising to 6 by floor 80. Fire, poison, lightning and shadow first; frost and blood from 30; grave hands and rising water from 50. A switch in another room, a named Keeper or three braziers inside ends each one. From floor 40 one switch or Keeper can hold several rooms; from 61 a room can have two effects.
 
 ## Controls
@@ -68,8 +69,9 @@ godot res://tests/play.tscn -- 40                                           # pl
 godot res://tests/play.tscn -- 60 water                                     # the same, with rising water in every hazard room
 godot res://tests/play.tscn -- 60 frost grave                               # the same, wearing a full set: vanguard storm cinder warlord grave glass sky dusk
 godot res://tests/play.tscn -- 40 sky 4                                     # only 4 pieces of it
-godot res://tests/play.tscn -- ossuary                                      # the first floor of a look: crypt cinder ossuary vault library abyss roots court heart
-godot res://tests/play.tscn -- ossuary ruined                               # the same place on the second visit
+godot res://tests/play.tscn -- ossuary                                      # the first floor of a look: crypt cinder ossuary vault library abyss roots court storm heart
+godot res://tests/play.tscn -- ossuary ruined                               # the same place in its upper half
+godot res://tests/play.tscn -- garden                                       # a refuge: quench warm dock candle chapel garden servants balcony keeper
 godot res://tests/play.tscn -- king                                         # straight to a boss: butcher knight witch abbess drowned archivist shades thorn king shatterer
 godot res://tests/play.tscn -- king ruined                                  # the same boss on the second visit
 godot res://tests/play.tscn -- story cave                                   # the opening from a chapter on: village mountain cave hunt prince
@@ -79,7 +81,9 @@ godot --headless --fixed-fps 60 res://tests/bosses.tscn                     # bo
 godot --headless --fixed-fps 60 res://tests/bosses.tscn -- fight 1 0.8 18 24    # the bot fights only the bosses of floors 18 and 24: seed, skill
 godot res://tests/bosses.tscn -- look /tmp/shots king                       # pictures of a boss and each attack (RUIN=1 second visit)
 godot --headless --fixed-fps 60 res://tests/regions.tscn                    # builds floors of every look; landmarks and clear paths
-godot res://tests/looks.tscn -- /tmp/shots 13 61                            # pictures of those floors (ROOM=boss, HAZARD=fire, DANGER=1, CLOSE=1, Q=0)
+godot --headless res://tests/refuges.tscn                                   # the nine refuges: ways through, meetings, waking there, the gate
+godot res://tests/refuges.tscn -- /tmp/shots 21 61                          # pictures of those refuges (Q=0)
+godot res://tests/looks.tscn -- /tmp/shots 13 62                            # pictures of those floors (ROOM=boss, HAZARD=fire, DANGER=1, CLOSE=1, FLASH=1, Q=0)
 godot --headless --fixed-fps 60 res://tests/hazards.tscn                    # room hazards: every effect, every way to end one
 godot --headless --fixed-fps 60 res://tests/sets.tscn                       # set bonuses that act in play
 godot res://tests/shots.tscn -- /tmp/shots combat boss                      # screenshots
@@ -103,7 +107,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 | Path | What |
 |---|---|
-| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies, `bosses.gd` bosses, their attacks and floors (the tricks themselves are in `scripts/actors/boss.gd`), `looks.gd` how each region looks, `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
+| `scripts/data/` | **Tune here:** `moves.gd` combos, `foes.gd` enemies, `bosses.gd` bosses, their attacks and floors (the tricks themselves are in `scripts/actors/boss.gd`), `looks.gd` how each region looks, `refuges.gd` who is in each refuge and what is said (how it is built is in `scripts/world/refuge.gd`), `loot.gd` items, `skills.gd`, `hazards.gd` which rooms get which hazard (their damage and timing are in `scripts/world/room_hazard.gd`) |
 | `scripts/actors/` | Player, enemies, shared character model, projectiles |
 | `scripts/world/` | Floor generator, encounters, hub, camera, effects |
 | `scripts/ui/` | HUD with touch controls, menus |
@@ -113,7 +117,7 @@ Presets are in `export_presets.cfg`; install the matching export templates first
 
 ## Credits
 
-Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). Wolves, the rat and footsteps were made with Stable Audio 3 Small SFX on a local machine (`tools/gen_sounds.py`, cut by `tools/cut_sounds.py`); all other audio is synthesised by `tools/synth_audio.py` and `tools/synth_story.py`.
+Characters, weapons and dungeon pieces by [Kay Lousberg (KayKit)](https://www.kaylousberg.com), CC0, re-materialised and re-proportioned by `tools/bake_art.gd`. Stone, brick, wood, leather, cloth and ground scans from [Poly Haven](https://polyhaven.com), CC0 (list in `tools/fetch_surfaces.py`). Fonts: Cinzel and Alegreya Sans, SIL OFL 1.1 (licences in `assets/fonts`). Wolves, the rat and footsteps were made with Stable Audio 3 Small SFX on a local machine (`tools/gen_sounds.py`, cut by `tools/cut_sounds.py`); all other audio is synthesised by `tools/synth_audio.py`, `tools/synth_story.py` and `tools/synth_places.py`.
 
 ## Changing the look
 
@@ -126,6 +130,8 @@ python3 tools/make_surfaces.py keep marble glass   # redraw only these surfaces;
 godot --headless --path . -s tools/bake_art.gd -- looks   # only the walls, props and landmarks of the regions, and what the bosses carry
 godot --headless --path . -s tools/bake_art.gd -- bosses  # only what the bosses carry, wear and raise from the floor (tools/bake_bosses.gd)
 godot --headless --path . -s tools/bake_art.gd -- story   # only the village, the mountain, the fortress and the animals (tools/bake_story.gd)
+godot --headless --path . -s tools/bake_art.gd -- refuges # only the Storm Stair and what stands in the refuges (tools/bake_refuges.gd)
+uv run --with numpy tools/synth_places.py          # what is heard in the refuges, wind and thunder -> assets/audio
 python3 tools/synth_story.py                       # the sound of the ember brightening -> assets/audio
 uv run --with numpy --with scipy tools/cut_sounds.py /tmp/takes    # wolves and footsteps from the takes of tools/gen_sounds.py -> assets/audio
 ```

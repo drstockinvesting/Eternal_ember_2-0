@@ -28,6 +28,9 @@ const ENDS := {
 const CLASH: Array = [["poison", "shadow"], ["frost", "hands"], ["frost", "water"], ["blood", "shadow"], ["blood", "poison"]]
 
 
+## The hazard a region is known for: every floor of it has one room of it at least, whatever "from" says. Those in the refuge below warn of it (refuges.gd).
+const HOME := {"cinder": "fire", "ossuary": "frost", "storm": "lightning"}
+
 static var only := ""       # tests/play.gd: every hazard room gets this effect
 
 
@@ -64,6 +67,10 @@ static func plan(layout: Dictionary) -> void:
 		if kinds.is_empty():                       # every effect once before any comes back
 			kinds = EFFECTS.keys().filter(func(k: String) -> bool: return level >= EFFECTS[k].from)
 			_shuffle(kinds, rng)
+			var home: String = HOME.get(Looks.theme(level).id, "")
+			if home != "" and out.is_empty():
+				kinds.erase(home)
+				kinds.append(home)
 		var effects: Array[String] = [kinds.pop_back()]
 		if level >= PAIRS_FROM and rng.randf() < 0.35:
 			var fits := EFFECTS.keys().filter(func(k: String) -> bool: return not clash(k, effects[0]))

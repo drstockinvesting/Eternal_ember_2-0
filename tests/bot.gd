@@ -8,6 +8,8 @@ var used := {}
 var _held := {}
 var _decided := {}
 var _stuck := 0.0
+var _around := 0.0
+var _around_t := 0.0
 var _airing := false
 var _last := Vector3.ZERO
 
@@ -69,12 +71,16 @@ func _physics_process(dt: float) -> void:
 		to.y = 0
 		var l := Game.camera.basis_flat().inverse() * to.normalized()
 		Controls.touch_move = Vector2(l.x, l.z).limit_length(1.0) if to.length() > 0.5 else Vector2.ZERO
-		if p.global_position.distance_to(_last) < 0.02: _stuck += dt
+		if Vector2(p.global_position.x - _last.x, p.global_position.z - _last.z).length() < 0.02: _stuck += dt
 		else: _stuck = maxf(0.0, _stuck - dt)
 		if _stuck > 0.5:
-			Controls.touch_move = Controls.touch_move.rotated(randf_range(-1.6, 1.6))
-			if randf() < 0.1: press("light")
-			if _stuck > 1.2: _stuck = 0.0
+			_around = randf_range(1.2, 1.9) * (1.0 if randf() < 0.5 else -1.0)
+			_around_t = 0.5
+			_stuck = 0.0
+			if randf() < 0.5: press("light")
+		if _around_t > 0.0:              # around whatever stands there, keeping to one side
+			_around_t -= dt
+			Controls.touch_move = Controls.touch_move.rotated(_around)
 	_last = p.global_position
 
 

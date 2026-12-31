@@ -60,6 +60,8 @@ func _ready() -> void:
 	seed(5)
 	for i in 40: Game.profile.bag.append(Loot.generate(Game.rng, 12, 2 + i % 4))
 	Game.recompute()
+	get_window().unfocusable = true            # the mouse of whoever is at the computer must not press anything here
+	get_window().mouse_passthrough = true
 	var a := OS.get_cmdline_user_args()
 	if a.size(): out = a[0]
 	add_child(load("res://scenes/main.tscn").instantiate())
@@ -83,6 +85,30 @@ func run() -> void:
 		await wait(0.3)
 		fits(n)
 		await shot(n)
+	# high up, where there is a refuge to go back to and lost Embers to find
+	g.close_menu()
+	var low: int = Game.profile.max_floor
+	Game.profile.max_floor = 97
+	Game.profile.lost = {"floor": 88, "room": 2, "amount": 123456}
+	for lv in [88, 71]:
+		g._load_world(lv)
+		if g.world is Refuge: g.world.met = true
+		await wait(0.3)
+		for n in ["pause", "leave", "gate"] + (["hearth"] if lv == 71 else ["portal"]):
+			if m.current == "": g.open_menu(n)
+			else: m.open(n)
+			if n == "gate" and lv == 71:
+				m._gate_floor = 81
+				m.refresh()
+			await wait(0.3)
+			fits("%s on floor %d" % [n, lv])
+			await shot("%s_%d" % [n, lv])
+		g.close_menu()
+	Game.profile.max_floor = low
+	Game.profile.lost = {}
+	g._load_world(3)
+	await wait(0.3)
+	g.open_menu("pause")
 	# pause: arrows, second tap, back and forth
 	g.close_menu()
 	Controls.touch = false

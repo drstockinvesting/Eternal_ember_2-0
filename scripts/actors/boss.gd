@@ -654,5 +654,5 @@ func _die() -> void:
 
 func rage() -> void:
 	if not alive: return
-	phase = 1 if Looks.ruined(level) else 0          # in ruins it goes one further
+	phase = 1 if Bosses.worse(level) else 0          # further up it goes one further
 	_enter_phase("THE LAST SHADE RAGES")

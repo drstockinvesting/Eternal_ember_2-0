@@ -34,7 +34,7 @@ func _rooms() -> void:
 			var marks := 0
 			for step in 5:
 				var n := Looks.first_floor(look.id, ruin) + step
-				if n > 100: continue
+				if n > 100 or Refuges.has(n) or (Looks.ruined(n) != ruin and look.id != "heart"): continue
 				Game.profile.seed = 100 + step
 				Game.main._load_world(n)
 				var d: Dungeon = Game.main.world
@@ -56,7 +56,7 @@ func _rooms() -> void:
 						var here := d.pos(t)
 						if not d.on_stairs(here, 1.0) and not _clear(d, here): ok(false, "floor %d (%s): something blocks the way at %s" % [n, d.theme.id, t])
 						t += (b - a).sign()
-			ok(marks > 0, "%s%s has landmarks (%d on 5 floors)" % [look.id, ", ruined" if ruin else "", marks])
+			ok(marks > 0, "%s%s has landmarks (%d)" % [look.id, ", ruined" if ruin else "", marks])
 
 
 func _clear(d: Dungeon, p: Vector3) -> bool:

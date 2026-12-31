@@ -21,7 +21,7 @@ func tap(a: String, n := 3) -> void:
 
 func arena(kind := "warrior", dist := 2.0, boss := false, lvl := 1) -> Foe:
 	var m: Node = Game.main
-	m._load_world(lvl)
+	m._load_world(lvl)            # not a refuge
 	var d: Dungeon = m.world
 	d.set_physics_process(false)
 	Game.camera.lock = null
@@ -203,7 +203,7 @@ func run() -> void:
 	for b: String in Bosses.ALL:
 		var fired := 0
 		for i in Bosses.ALL[b].attacks.size():
-			f = await arena(b, 5.0, true, 51)
+			f = await arena(b, 5.0, true, 52)
 			p.god = true
 			f.state = Foe.S.CHASE
 			Game.metrics.clear()
@@ -278,7 +278,7 @@ func run() -> void:
 	ok(p.global_position.y < -1.6, "the stairs back lead down (%.1fm)" % p.global_position.y)
 	p.control = true
 	p.teleport(back * Vector3(0.6, 0, 1.0), 0.0)
-	ok(dungeon.nearest_interactable(p.global_position).get("label", "") == "Descend to the Hearth", "they lead to the Hearth")
+	ok(dungeon.nearest_interactable(p.global_position).get("label", "") == "Descend", "they offer the way back")
 	m.go(0)
 	while m._busy: await frames(1)
 	ok(m.level == 0 and p.control and p.global_position.y > -0.2, "going down them brings the hero home")

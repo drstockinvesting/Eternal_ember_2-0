@@ -274,19 +274,34 @@ func _moves() -> void:
 
 
 func _looks() -> void:
-	var first := {1: "crypt", 7: "cinder", 13: "ossuary", 19: "vault", 25: "library", 31: "abyss", 37: "roots", 43: "court", 49: "crypt", 55: "cinder", 61: "ossuary", 67: "vault", 73: "library", 79: "abyss", 85: "roots", 91: "court", 97: "heart"}
-	var want := ""
+	for n: int in [12, 15, 20, 22, 26, 30, 82, 86, 90]:
+		for sd in 12: ok(DungeonGen.generate(sd, n).hazards.any(func(h: Dictionary) -> bool: return Hazards.HOME[Looks.theme(n).id] in h.effects), "floor %d has the hazard its region is known for" % n)
+	var order: Array[String] = ["crypt", "cinder", "ossuary", "vault", "library", "abyss", "roots", "court", "storm", "heart"]
 	for n in range(1, 101):
-		want = first.get(n, want)
+		var want := order[(n - 1) / 10]
 		var t := Looks.theme(n)
-		ok(t.id == want and t.ruined == (n >= 49 and n <= 96), "floor %d is %s%s" % [n, t.id, ", ruined" if t.ruined else ""])
+		ok(t.id == want and t.ruined == (n <= 90 and (n - 1) % 10 >= 5), "floor %d is %s%s" % [n, t.id, ", ruined" if t.ruined else ""])
 	ok(range(101, 400).all(func(n: int) -> bool: return Looks.theme(n).ruined), "past floor 100 the ruined regions go round")
-	ok(Looks.theme(101).id == "crypt" and Looks.theme(148).id == "court" and Looks.theme(149).id == "crypt", "from the first to the last and over again")
-	ok(Looks.first_floor("roots") == 37 and Looks.first_floor("roots", true) == 85 and Looks.first_floor("heart", true) == 97, "looks can be found by name")
+	ok(Looks.theme(101).id == "crypt" and Looks.theme(190).id == "storm" and Looks.theme(191).id == "crypt", "from the first to the last and over again")
+	ok(Looks.first_floor("crypt") == 1 and Looks.first_floor("roots") == 62 and Looks.first_floor("roots", true) == 66 and Looks.first_floor("heart", true) == 92, "looks can be found by name")
+	# places of rest
+	var story := ""
+	for n in range(1, 130):
+		ok(Refuges.has(n) == (n in [11, 21, 31, 41, 51, 61, 71, 81, 91]), "floor %d is %sa refuge" % [n, "" if Refuges.has(n) else "not "])
+		if not Refuges.has(n): continue
+		var r: Dictionary = Refuges.ALL[n]
+		ok(Bosses.at(n) == "" and Bosses.at(n - 1) != "", "a boss guards the stairs to floor %d, and none is on it" % n)
+		ok(Refuge.PLANS.has(r.id) and ResourceLoader.exists("res://assets/audio/amb_%s.wav" % r.sound), "%s has a plan and a sound" % r.name)
+		for l: Array in r.said:
+			ok(l[0] == Story.PRINCE or r.after.has(l[0]), "%s: %s has something to say later too" % [r.name, l[0]])
+			ok(l[1].length() <= 190, "%s: a line that fits: %s" % [r.name, l[1]])
+			if n < 61: ok(not ("dead" in l[1].to_lower() and "queen" in l[1].to_lower()), "nobody tells of the queen before her garden")
+			story += l[1] + "\n"
+	ok(not "shatterer" in story.to_lower(), "nobody says who waits at the top")
 	var landmarks := {}
 	var sets := {}
 	for i in Looks.ALL.size():
-		for ruin: bool in ([false, true] if i < 8 else [false]):
+		for ruin: bool in ([false, true] if i < 9 else [false]):
 			var t := Looks.make(Looks.ALL[i], ruin)
 			if not ruin: landmarks[t.landmark] = true
 			sets[t.breakables] = true
@@ -300,8 +315,8 @@ func _looks() -> void:
 				if not ResourceLoader.exists(Art.DIR + id + ".res"): ok(false, "%s needs %s" % [t.id, id])
 			# Marks of attacks and red flashes are orange-red: no floor may be lit or grown over in the same colour
 			if t.id not in ["cinder", "heart"]: ok(t.torch.g > 0.36 and t.torch.g > t.torch.r * 0.42, "%s light leaves danger marks readable" % t.id)
-	ok(landmarks.size() == 9 and not landmarks.has(""), "a landmark for every look")
-	ok(sets.size() == 9, "breakables of its own for every look")
+	ok(landmarks.size() == 10 and not landmarks.has(""), "a landmark for every look")
+	ok(sets.size() == 10, "breakables of its own for every look")
 
 
 func _foes() -> void:
@@ -353,7 +368,7 @@ func _hazards() -> void:
 			if h.effects.size() > 1 and (lv < Hazards.PAIRS_FROM or Hazards.clash(h.effects[0], h.effects[1])): bad = "bad pair %s" % [h.effects]
 			for k: String in h.effects:
 				kinds[k] = kinds.get(k, 0) + 1
-				if lv < Hazards.EFFECTS[k].from: bad = "%s too early" % k
+				if lv < Hazards.EFFECTS[k].from and Hazards.HOME.get(Looks.theme(lv).id, "") != k: bad = "%s too early" % k
 			for id: int in h.rooms:
 				if d.rooms[id].type != "combat" or used.has(id): bad = "hazard in a %s room" % d.rooms[id].type
 				used[id] = true
